@@ -2,6 +2,8 @@
 
 由 ct.catalog(details=True) 生成；精确说明可用 ct.help("Module.function") 查询。
 
+[Live Link 独立接口](LiveLinkPreview.md)需直接导入。短片用 `LiveLinkPlayback.play` 的 `paced=True`，同机姿势编辑用 `listen_edits` 和 `send_edits`，外部端口检查用 `LiveLinkHost.audit`。这些操作不进入通用批处理目录。
+
 ## Scene
 
 - `Scene.actions(query=None, limit=100, offset=0)` — Search the source-backed action catalog without dumping every action.

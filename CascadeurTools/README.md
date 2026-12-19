@@ -216,7 +216,7 @@ a.fix_foot(points, 5, 15, mode='pin')
 
 ## 动作生成、实验 IK 和 Live Link
 
-[Live Link 后台预览、延迟与原地退组](LiveLinkPreview.md)含三种模式及恢复连接步骤。外部 Windows Python 可用 `from CascadeurTools import LiveLinkHost as H` 和 `H.inspect(pid)` 核对端口。
+[Live Link 预览、姿势编辑与端口管理](LiveLinkPreview.md)包含三种播放模式、`paced=True` 短片示例和 `listen_edits` / `send_edits`。同机已有对齐动画时，优先从未启用原生服务的进程使用 `local` 和临时副本映射编辑。外部 Windows Python 用 `from CascadeurTools import LiveLinkHost as H` 和 `H.audit(pid)` 核对端口。退组仍保留原生绑定。
 
 **动作生成会改写选区首尾的姿势。** 下面的范围来自 Backflip 临时副本。生成要求单一已绑定角色、完整可写人物轨道、区间两端有键、没有相交的循环，且已关闭物理预览。若宿主响应慢，先检查任务和当前动作，禁止因超时自动重发。
 

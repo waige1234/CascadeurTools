@@ -7,4 +7,5 @@
 - `ct.batch` 不保证回滚。打开、切换和关闭场景分次请求。遇到超时或断线先核查现场，禁止自动重发写操作。异步任务用 Jobs.status。Bridge.wait 只能在外部调用。
 - 通用 IK 默认为预览，应用后检查 observed。暂停或停止常驻约束后再编辑、烘焙或切换场景。不要创建原生实验性 Relaxation、设置循环非活动区、重放隔离菜单或通过底层 API 绕过限制。
 - 文件、界面、服务和实时回归只在获授权的范围内操作。Live Link 原生连接可能覆盖目标动画。确认所有权并仅移除自己的源。退组仅适用于特定 Windows 构建，操作前阅读 [Live Link 说明](CascadeurTools/LiveLinkPreview.md)。
+- 同机已有对齐动画时优先使用 local，短片可显式指定 paced=True。映射姿势编辑只写已授权的临时动画副本，两端均需复核完成报告。原生退组保留套接字。用 LiveLinkHost.audit 区分各进程的端口，禁止强关句柄或自动重启编辑器。
 - 修改后从仓库根目录执行 `python -W error -m unittest discover -s CascadeurTools/tests -p "test_*.py"` 及 `python -m compileall -q CascadeurTools`。实机回归需要独立空白场景和本机样例。不要提交测试产物、厂商资源、用户场景或个人配置。

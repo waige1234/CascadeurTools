@@ -170,6 +170,15 @@ def set_transforms(transforms, frame=None, scene=None):
     """
     ds = _core.domain_scene(scene)
     frame = _frame(frame, ds)
+    writes, objects = _prepare_transforms(ds, transforms, frame)
+
+    def modify(model, update, su):
+        _apply_transforms(ds, model, su, frame, writes)
+    _core.edit('Set pose', modify, ds)
+    return {'objects': objects, 'frame': frame, 'channels': len(writes)}
+
+
+def _prepare_transforms(ds, transforms, frame):
     writes, objects = [], []
     seen = set()
     for spec in transforms:
@@ -210,16 +219,17 @@ def set_transforms(transforms, frame=None, scene=None):
     from . import Actions
     Actions._ik_unique_frames(ds.behaviour_viewer(),[])
 
-    def modify(model, update, su):
-        de = model.data_editor()
-        for data, val in writes:
-            _write_value(ds, de, data, frame, val)
-        animated = {d for d, _ in writes if not _is_static(ds, d)}
-        if animated:
-            model.set_fixed_interpolation_if_need(animated, frame)
-        su.run_update(set(d for d, _ in writes), frame)
-    _core.edit('Set pose', modify, ds)
-    return {'objects': objects, 'frame': frame, 'channels': len(writes)}
+    return writes, objects
+
+
+def _apply_transforms(ds, model, su, frame, writes):
+    de = model.data_editor()
+    for data, val in writes:
+        _write_value(ds, de, data, frame, val)
+    animated = {d for d, _ in writes if not _is_static(ds, d)}
+    if animated:
+        model.set_fixed_interpolation_if_need(animated, frame)
+    su.run_update(set(d for d, _ in writes), frame)
 
 
 def translate(references, offset, frame=None, space='global', scene=None):
