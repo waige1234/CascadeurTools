@@ -1,0 +1,280 @@
+"""Offline contract tests: bad requests must fail before any scene mutation."""
+import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+import numpy as np
+from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
+
+
+class PoseTests(unittest.TestCase):
+    def setUp(self):
+        self.ds = Mock()
+        self.ds.behaviour_viewer.return_value.get_behaviours.return_value = []
+        self.ds.get_current_frame.return_value = 2
+        self.ds.data_viewer.return_value.get_animation_size.return_value = 10
+        self.ds.data_viewer.return_value.get_data.return_value.mode = 1
+        self.ds.data_viewer.return_value.get_setting.return_value.mode = 1
+        self.ds.model_viewer.return_value.get_object_name.return_value = 'joint'
+        self.domain = patch.object(Pose._core, 'domain_scene', return_value=self.ds)
+        self.resolve = patch.object(Skeleton, 'resolve', side_effect=lambda ref, ds=None: ref)
+        self.domain.start()
+        self.resolve.start()
+        self.native = patch.object(Pose._core, 'csc', return_value=SimpleNamespace(model=SimpleNamespace(
+            DataMode=SimpleNamespace(Static=0, Animation=1), SettingMode=SimpleNamespace(Static=0, Animation=1))))
+        self.native.start()
+        self.addCleanup(self.native.stop)
+        self.addCleanup(self.domain.stop)
+        self.addCleanup(self.resolve.stop)
+
+    def test_frame_bounds_and_bool(self):
+        for frame in (-1, 10, True, 1.5):
+            with self.assertRaises(ValueError):
+                Pose._frame(frame, self.ds)
+        self.assertEqual(2, Pose._frame(None, self.ds))
+
+    def test_vectors_reject_invalid_values(self):
+        for vec in ([1, 2], [1, 2, float('inf')], 'xyz'):
+            with self.assertRaises(ValueError):
+                Pose._vector(vec)
+
+    def test_coercion_preserves_native_array_shape_dtype(self):
+        result = Pose._coerce([1, 2, 3], np.zeros((3, 1), dtype=np.float32))
+        self.assertEqual(result.shape, (3, 1))
+        self.assertEqual(result.dtype, np.float32)
+        with self.assertRaises(ValueError):
+            Pose._coerce(1, False)
+        with self.assertRaises(ValueError):
+            Pose._coerce(True, 1)
+
+    def test_quaternion_zero_rejected_before_host_call(self):
+        with patch.object(Pose._core, 'csc') as csc:
+            with self.assertRaises(ValueError):
+                Pose._rotation([0, 0, 0, 0])
+            csc.assert_not_called()
+
+    def test_quaternion_normalized_wxyz(self):
+        rotation = Mock()
+        with patch.object(Pose._core, 'csc', return_value=SimpleNamespace(math=SimpleNamespace(Rotation=rotation))):
+            Pose._rotation([2, 0, 0, 0])
+        rotation.from_quaternion.assert_called_once_with(1., 0., 0., 0.)
+
+    def test_late_invalid_pose_does_not_modify_earlier_objects(self):
+        with patch.object(Pose, '_data_id', return_value='data'), patch.object(Pose._core, 'edit') as edit:
+            with self.assertRaises(ValueError):
+                Pose.set_transforms([{'object': 'a', 'position': [1, 2, 3]},
+                                     {'object': 'b', 'position': [4, 5]}])
+            edit.assert_not_called()
+
+    def test_duplicate_channels_rejected_before_edit(self):
+        with patch.object(Pose, '_data_id', return_value='data'), patch.object(Pose._core, 'edit') as edit:
+            with self.assertRaises(ValueError):
+                Pose.set_transforms([{'object': 'a', 'position': [1, 2, 3]},
+                                     {'object': 'a', 'position': [4, 5, 6]}])
+            edit.assert_not_called()
+
+    def test_batch_one_edit_marks_actuals(self):
+        model, update, su = Mock(), Mock(), Mock()
+        def run(label, callback, scene):
+            callback(model, update, su)
+        with patch.object(Pose, '_data_id', side_effect=lambda ds, obj, b, p: obj + '/' + p), \
+                patch.object(Pose._core, 'edit', side_effect=run) as edit:
+            result = Pose.set_transforms([{'object': 'a', 'position': [1, 2, 3]},
+                                         {'object': 'b', 'scale': [2, 2, 2]}], frame=3)
+        self.assertEqual(result['channels'], 2)
+        self.assertEqual(edit.call_count, 1)
+        self.assertEqual(model.data_editor.return_value.set_data_value.call_count, 2)
+        su.run_update.assert_called_once_with({'a/global_position', 'b/local_scale'}, 3)
+
+    def test_global_transform_reads_explicitly_local_scale(self):
+        q = SimpleNamespace(w=lambda: 1., x=lambda: 0., y=lambda: 0., z=lambda: 0.)
+        dv = self.ds.data_viewer.return_value
+        values = {'global_position': [7, 8, 9], 'global_rotation': q, 'local_scale': [2, 3, 4]}
+        dv.get_data_value.side_effect = lambda data, frame: values[data]
+        with patch.object(Pose, '_data_id', side_effect=lambda ds, obj, behaviour, prop: prop) as lookup:
+            record = Pose.get_transform('a', space='global')
+        self.assertEqual(record['space'], 'global')
+        self.assertEqual(record['scale_space'], 'local')
+        self.assertEqual(record['scale'], [2, 3, 4])
+        self.assertEqual([call.args[-1] for call in lookup.call_args_list],
+                         ['global_position', 'global_rotation', 'local_scale'])
+
+    def test_global_scale_write_rejected_before_edit(self):
+        with patch.object(Pose._core, 'edit') as edit:
+            with self.assertRaisesRegex(ValueError, 'only local_scale'):
+                Pose.set_transform('a', scale=[2, 2, 2], scale_space='global')
+            edit.assert_not_called()
+
+    def test_global_snapshot_preserves_scale_label(self):
+        snapshot = {'format': 'CascadeurTools.Pose', 'version': 1, 'transforms': [
+            {'id': 'old', 'name': 'Hand', 'space': 'global', 'scale_space': 'local', 'scale': [2, 3, 4]}]}
+        with patch.object(Pose, 'set_transforms') as setter:
+            Pose.apply(snapshot, mapping={'old': 'new'})
+        spec = setter.call_args.args[0][0]
+        self.assertEqual(spec['object'], 'new')
+        self.assertEqual(spec['space'], 'global')
+        self.assertEqual(spec['scale_space'], 'local')
+
+    def test_snapshot_mapping_uses_destination_frame(self):
+        snapshot = {'format': 'CascadeurTools.Pose', 'version': 1, 'frame': 8,
+                    'transforms': [{'id': 'old', 'name': 'Hand', 'frame': 8,
+                                    'space': 'local', 'position': [1, 2, 3]}]}
+        with patch.object(Pose, 'set_transforms') as setter:
+            Pose.apply(snapshot, frame=2, mapping={'Hand': 'new'}, match='name')
+        specs, frame, scene = setter.call_args.args
+        self.assertEqual(specs[0]['object'], 'new')
+        self.assertNotIn('frame', specs[0])
+        self.assertEqual(frame, 2)
+
+    def test_unknown_pose_key_rejected(self):
+        with patch.object(Pose._core, 'edit') as edit:
+            with self.assertRaises(ValueError):
+                Pose.set_transforms([{'object': 'a', 'postion': [1, 2, 3]}])
+            edit.assert_not_called()
+
+    def test_static_data_and_setting_use_no_frame_overloads(self):
+        dv, editor = self.ds.data_viewer.return_value, Mock()
+        dv.get_data.return_value.mode = 0
+        dv.get_setting.return_value.mode = 0
+        Pose._read_value(self.ds, 'data', 3)
+        dv.get_data_value.assert_called_once_with('data')
+        Pose._write_value(self.ds, editor, 'data', 3, 9)
+        editor.set_data_value.assert_called_once_with('data', 9)
+        Pose._read_value(self.ds, 'setting', 3, setting=True)
+        dv.get_setting_value.assert_called_once_with('setting')
+        Pose._write_value(self.ds, editor, 'setting', 3, True, setting=True)
+        editor.set_setting_value.assert_called_once_with('setting', True)
+
+    def test_animated_setting_preserves_frame_overload(self):
+        editor = Mock()
+        Pose._read_value(self.ds, 'setting', 3, setting=True)
+        self.ds.data_viewer.return_value.get_setting_value.assert_called_once_with('setting', 3)
+        Pose._write_value(self.ds, editor, 'setting', 3, True, setting=True)
+        editor.set_setting_value.assert_called_once_with('setting', 3, True)
+
+    def test_static_write_does_not_fix_animation_interpolation(self):
+        dv, model, update, su = self.ds.data_viewer.return_value, Mock(), Mock(), Mock()
+        dv.get_data.return_value.mode = 0
+        dv.get_data_value.return_value = 2
+        with patch.object(Pose, '_data_id', return_value='visibility'), \
+                patch.object(Pose._core, 'edit', side_effect=lambda label, callback, scene: callback(model, update, su)):
+            Pose.write_data('a', 'Basic', 'visibility', 0, frame=3)
+        model.data_editor.return_value.set_data_value.assert_called_once_with('visibility', 0)
+        model.set_fixed_interpolation_if_need.assert_not_called()
+
+
+class RigBuildFailureTests(unittest.TestCase):
+    def setUp(self):
+        self.ds = Mock()
+        self.wrapped = Mock()
+        self.builder = Mock()
+        self.builder.get_warnings_and_errors.return_value = ([], [])
+        self.generate = Mock()
+        modules = {
+            'pycsc': SimpleNamespace(wrap=lambda ds: self.wrapped),
+            'rigging.rig': SimpleNamespace(RigBuilder=SimpleNamespace(from_json_str=lambda text, scene: self.builder)),
+            'rig_mode': SimpleNamespace(on=Mock(), off=Mock()),
+            'rig_gen.rig_context_gen.json_reading': SimpleNamespace(convert_json_to_units=Mock()),
+            'prototypes.json_actions.json_import': SimpleNamespace(generate_proto_from_context=self.generate),
+        }
+        self.enterContext(patch.dict('sys.modules', modules))
+        self.enterContext(patch.object(Rigging._core, 'domain_scene', return_value=self.ds))
+        self.enterContext(patch.object(Rigging, '_require_active'))
+        self.enterContext(patch.object(Rigging, 'status', return_value={'rig_mode': False, 'rigs': [], 'joint_count': 1}))
+        self.enterContext(patch.object(Rigging._core, 'edit', side_effect=lambda label, cb, ds, session: cb(Mock(), Mock(), Mock(), Mock())))
+
+    def test_preflight_warning_blocks_generation_and_releases_session(self):
+        self.builder.get_warnings_and_errors.return_value = (['joint conflict'], [])
+        with self.assertRaisesRegex(ValueError, 'joint conflict'):
+            Rigging.build_from_json(data={'Units': [{}]})
+        self.generate.assert_not_called()
+        self.wrapped.clear_modifiers.assert_called_once_with()
+
+    def test_native_return_without_rig_is_not_success(self):
+        self.ds.behaviour_viewer.return_value.get_behaviours.return_value = []
+        with self.assertRaisesRegex(RuntimeError, 'did not finish'):
+            Rigging.build_from_json(data={'Units': [{}]})
+        self.generate.assert_called_once()
+        self.wrapped.clear_modifiers.assert_called_once_with()
+
+
+class ActionAndOptionsTests(unittest.TestCase):
+    def test_quick_rig_rejects_full_rig_json_before_loading(self):
+        with patch.object(Rigging, '_window') as window:
+            with self.assertRaisesRegex(ValueError, 'Document'):
+                Rigging.load_template(content={'Units': [{}]})
+            window.assert_not_called()
+
+    def test_quick_rig_duplicate_names_require_the_correct_parent(self):
+        ds = Mock()
+        ds.model_viewer.return_value.get_objects.return_value = range(5)
+        objs = [{'id': i, 'name': name, 'parent': parent, 'behaviours': ['Joint']}
+                for i, (name, parent) in enumerate([('root', None), ('L', 0), ('R', 0),
+                                                  ('hand', 1), ('hand', 2)])]
+        rows = [{'Bone name': 'slot', 'Joint name': 'hand', 'Joint path': p}
+                for p in (['L'], [], ['R', 'L'])]
+        data = {'Document': [{'Sections': [{'Names': rows}]}]}
+        with patch.object(Rigging._core, 'domain_scene', return_value=ds), \
+                patch.object(Skeleton, 'objects', return_value={'items': objs}), \
+                patch.object(Rigging, '_window') as window:
+            ds.behaviour_viewer.return_value.get_behaviours.return_value = ['AnimationInfo']
+            self.assertEqual(Rigging.match_template(content=data),
+                             {'total': 3, 'matched': 1, 'missing': ['R/L/hand'], 'ambiguous': ['hand']})
+            with self.assertRaisesRegex(ValueError, 'path mismatch'):
+                Rigging.create_from_template(content=data)
+            window.assert_not_called()
+
+    def test_quick_rig_requires_exactly_one_animation_info(self):
+        data = {'Document': [{'Sections': [{'Names': [{'Bone name': 'pelvis', 'Joint name': 'Hip'}]}]}]}
+        ds = Mock()
+        with patch.object(Rigging._core, 'domain_scene', return_value=ds), \
+                patch.object(Rigging, '_window') as window:
+            for infos in ([], ['one', 'two']):
+                ds.behaviour_viewer.return_value.get_behaviours.return_value = infos
+                with self.assertRaisesRegex(ValueError, 'rig mode'):
+                    Rigging.create_from_template(content=data)
+            window.assert_not_called()
+
+    def test_visibility_bool_maps_verified_enum_and_selectable_uses_bool_channel(self):
+        with patch.object(Controller, 'set_property') as setter:
+            Controller.set_visible('a', True)
+            setter.assert_called_with('a', 'Basic', 'visibility', 2, None, None)
+            Controller.set_visible('a', False)
+            setter.assert_called_with('a', 'Basic', 'visibility', 0, None, None)
+            Controller.set_selectable('a', False)
+            setter.assert_called_with('a', 'Basic', 'selectable', False, None, None)
+
+    def test_autoposing_actions_distinguish_interval_and_error_policy(self):
+        with patch.object(AutoPosing._core, 'action') as action:
+            AutoPosing.toggle_lock(interval=True)
+            action.assert_called_with('AutoPosingTool.SwitchLockOnInterval')
+            AutoPosing.auto_unlock(mute_certain_errors=True)
+            action.assert_called_with('AutoPosingTool.AutoUnlock_MuteCertainErrors')
+
+    def test_controller_mode_requires_known_name(self):
+        from CascadeurTools import Scene
+        with patch.object(Scene, 'set_viewport_mode') as setter, patch.object(Controller._core, 'view_scene') as view:
+            with self.assertRaises(ValueError):
+                Controller.set_mode('unknown')
+            setter.assert_not_called()
+            actual = view.return_value.active_viewport.return_value.domain_viewport.return_value
+            actual.mode_visualizers.return_value.name = 'Controller'
+            self.assertEqual(Controller.set_mode('box')['status'],'verified')
+            setter.assert_called_once_with('Controller')
+            with self.assertRaises(Controller._core.CascadeurError):
+                Controller.set_mode('mesh')
+
+    def test_rig_config_validates_every_option_before_write(self):
+        with patch.object(Rigging, '_window') as window:
+            with self.assertRaises(ValueError):
+                Rigging.configure(mirror_plane=1, create_autoposing='yes')
+            window.assert_not_called()
+
+    def test_template_json_validated_before_dispatch(self):
+        with patch.object(Rigging, '_window') as window:
+            with self.assertRaises(ValueError):
+                Rigging.create_from_template(content='{broken')
+            window.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

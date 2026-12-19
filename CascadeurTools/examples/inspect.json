@@ -1,0 +1,9 @@
+{
+  "batch": [
+    {"op": "Scene.info"},
+    {"op": "Skeleton.joints", "args": {"limit": 20}},
+    {"op": "Timeline.info"},
+    {"op": "Keyframe.list_keys"}
+  ],
+  "stop_on_error": true
+}

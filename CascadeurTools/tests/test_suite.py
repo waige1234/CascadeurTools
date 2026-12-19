@@ -1,0 +1,107 @@
+import unittest
+from unittest.mock import patch
+import json
+import tempfile
+from pathlib import Path
+from CascadeurTools import Bridge, Regression as suite, _state, Scene
+
+
+class TestSuite(unittest.TestCase):
+    def test_unknown_and_empty(self):
+        with patch.object(suite,'_call') as run:
+            for cases in (['pose','bogus'],[], 'rig'):
+                with self.assertRaises(ValueError):
+                    suite.run(cases)
+            run.assert_not_called()
+
+    def test_cleanup_on_assertion_and_stop_on_disconnect(self):
+        for error,expected in ((AssertionError('bad pose'),True),(Bridge.BridgeError('timeout'),False)):
+            calls = []
+            def host(token,stage,*args):
+                calls.append(stage)
+                if stage=='finish':
+                    return {'restored':True}
+                if stage=='pose':
+                    raise error
+                if stage=='begin':
+                    return 'folder'
+                return []
+            with tempfile.TemporaryDirectory() as root, patch.object(suite,'__file__',str(Path(root)/'test.py')), \
+                    patch.object(suite,'_call',side_effect=host):
+                report = suite.run(['pose','rig'])
+                self.assertEqual(report['status'],'failed')
+                self.assertEqual(report['results'][0]['fixtures'][0]['restored'],expected)
+                self.assertEqual('finish' in calls,expected)
+                self.assertEqual('rig' in calls,expected)
+                self.assertEqual(report,json.loads(Path(report['report']).read_text(encoding='utf8')))
+
+    def test_queue_stops(self):
+        with patch.object(Bridge,'run_verified',side_effect=[{'status':'completed'},{'status':'blocked'}]) as call:
+            r = Bridge.run_queue([dict(op='Timeline.navigate',checks=[{}])]*3)
+            self.assertFalse(r['ok'])
+            self.assertEqual(call.call_count,2)
+
+    def test_no_dispatch_for_bad_interval(self):
+        with patch.object(Bridge,'run') as run:
+            with self.assertRaises(ValueError):
+                Bridge.run_verified('Timeline.navigate',[],interval=False)
+            run.assert_not_called()
+
+
+class TestState(unittest.TestCase):
+    def test_checksum_state_and_legacy(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/'a.casc'
+            path.write_bytes(b'Test')
+            data = dict(version=2,sha256=_state._digest(path),checksum=_state._checksum({'a':1}),state={'a':2})
+            sidecar = _state._companion(path)
+            sidecar.write_text(json.dumps(data))
+            with self.assertRaisesRegex(ValueError,'checksum'):
+                _state._load(path)
+            data['version']=1
+            sidecar.write_text(json.dumps(data))
+            self.assertEqual(_state._load(path),data['state'])
+
+    def test_unsupported_does_not_trigger_reset_or_pro(self):
+        state = {'Physics/Clean kinematic collisions#0:0':True,'Copier/#1:0':False}
+        with patch.object(_state.AutoPhysics,'settings',return_value={}), \
+                patch.object(_state,'_unit',return_value=False) as unit:
+            changes,units,skipped = _state._setting_plan(state,{k:not v for k,v in state.items()})
+            self.assertEqual((changes,units,skipped),({},{},list(state)))
+            unit.assert_called_once_with('Copier/#1:0',False,False)
+
+    def test_preview_is_not_a_checkpoint(self):
+        with tempfile.TemporaryDirectory() as folder,patch.object(_state,'capture',return_value={'physics':True}), \
+                patch.object(Scene,'save_as') as save:
+            with self.assertRaises(ValueError):
+                Scene.save_workspace(Path(folder)/'a.casc')
+            save.assert_not_called()
+
+    def test_layer_shape_protects_keys(self):
+        row = dict(id='id',locked=False,visible=True,keys=[0,3,4])
+        self.assertEqual(_state._shape([row]),_state._shape([dict(row,locked=True)]))
+        self.assertNotEqual(_state._shape([row]),_state._shape([dict(row,keys=[0,1,4])]))
+        self.assertEqual(_state._shape([row],True),_state._shape([dict(row,keys=[0])],True))
+
+    def test_native_boundary_can_exceed_data(self):
+        with patch.object(_state._core,'view_scene') as view:
+            bounds = view.return_value.animation_boundary.return_value
+            bounds.last_frame=bounds.last_visible_frame=18
+            _state._restore_bounds(dict(first=0,last=100,visible_first=0,visible_last=101,frame_count=21))
+            self.assertEqual((bounds.last_frame,bounds.last_visible_frame),(100,101))
+
+    def test_fail_fast_stops_after_cleanup(self):
+        def host(token,stage,*args):
+            if stage=='begin':
+                return 'folder'
+            if stage=='pose':
+                raise AssertionError('bad pose')
+            if stage=='finish':
+                return {'restored':True}
+            return []
+        with tempfile.TemporaryDirectory() as folder,patch.object(suite,'__file__',str(Path(folder)/'test.py')), \
+                patch.object(suite,'_call',side_effect=host):
+            report = suite.run(['pose','rig'],repeat=2,fail_fast=True)
+            self.assertEqual(report['requested'],4)
+            self.assertEqual(len(report['results']),1)
+            self.assertTrue(report['results'][0]['fixtures'][0]['restored'])

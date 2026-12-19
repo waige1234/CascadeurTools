@@ -1,0 +1,10 @@
+# 使用 CascadeurTools
+
+处理 Cascadeur 工作时先查 [README](README.md) 与 [函数速查](CascadeurTools/QUICK_REFERENCE.md)，优先复用现有工具库。按当前版本查询 ct.catalog 和 ct.help，使用官方本机 MCP 的 run_script。无须安装新的服务。
+
+- 外部 Python 先运行 `python -m CascadeurTools health`，再读 `Scene.info`。在编辑器内直接导入工具库。不要把 stubs 加入运行路径。
+- 不确定场景时先读活动页、选区、帧范围和锁定状态。UUID 只在当前场景有效。优先预览和备份，修改后回读。不得把示例中的对象名或区间当作用户目标。
+- `ct.batch` 不保证回滚。打开、切换和关闭场景分次请求。遇到超时或断线先核查现场，禁止自动重发写操作。异步任务用 Jobs.status。Bridge.wait 只能在外部调用。
+- 通用 IK 默认为预览，应用后检查 observed。暂停或停止常驻约束后再编辑、烘焙或切换场景。不要创建原生实验性 Relaxation、设置循环非活动区、重放隔离菜单或通过底层 API 绕过限制。
+- 文件、界面、服务和实时回归只在获授权的范围内操作。Live Link 原生连接可能覆盖目标动画。确认所有权并仅移除自己的源。退组仅适用于特定 Windows 构建，操作前阅读 [Live Link 说明](CascadeurTools/LiveLinkPreview.md)。
+- 修改后从仓库根目录执行 `python -W error -m unittest discover -s CascadeurTools/tests -p "test_*.py"` 及 `python -m compileall -q CascadeurTools`。实机回归需要独立空白场景和本机样例。不要提交测试产物、厂商资源、用户场景或个人配置。

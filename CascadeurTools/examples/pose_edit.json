@@ -1,0 +1,10 @@
+{
+  "op": "Pose.set_transform",
+  "args": {
+    "reference": "REPLACE_WITH_OBJECT_UUID_OR_UNIQUE_NAME",
+    "position": [0, 100, 0],
+    "rotation": [1, 0, 0, 0],
+    "space": "global",
+    "frame": 0
+  }
+}

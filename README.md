@@ -1,0 +1,266 @@
+# CascadeurTools
+
+**用一行 Python 调用 Cascadeur，或把一组操作交给官方 MCP 一次执行。** 面向动画师、技术美术和使用 Codex 等编程助手的人。适合检查角色、批量编辑关键帧、保存与还原姿势、求解 IK、迁移动作，以及在 Unreal Editor 中预览动画。
+
+[快速开始](#快速开始) · [MCP 与 Python](#在-mcp-与-python-里使用) · [功能列表](#功能列表) · [性能与精度](#性能与精度) · [完整函数速查](CascadeurTools/QUICK_REFERENCE.md) · [进阶手册](CascadeurTools/README.md) · [MIT](LICENSE)
+
+## 快速开始
+
+### 1. 下载
+
+本项目在 **Windows x64、Cascadeur 2026.2.3、内嵌 Python 3.11、官方 MCP 0.3.1** 上实测。外部命令示例使用 PowerShell 和 Python 3.12。其他构建可能有菜单、工具或参数差异。
+
+```powershell
+git clone https://github.com/waige1234/CascadeurTools.git
+cd CascadeurTools
+python -m CascadeurTools catalog --module Pose
+python -m CascadeurTools help --query Pose.set_transforms
+```
+
+也可以[下载 main 分支 ZIP](https://github.com/waige1234/CascadeurTools/archive/refs/heads/main.zip) 并解压。打开包含本 README 和 `CascadeurTools/` 子目录的文件夹。后文所说的**仓库根目录**指的就是这里。无需把仓库复制进程序安装目录，也无需另装 MCP 服务。
+
+```text
+CascadeurTools/                 ← 从这里运行 python -m ...
+├── README.md
+├── LICENSE
+├── AGENTS.md
+└── CascadeurTools/             ← Python 包
+    ├── __init__.py
+    ├── Bridge.py
+    ├── data/
+    ├── examples/
+    └── tests/
+```
+
+前两条查询离线可用。能看到函数名和参数签名，就说明 Python 找到了包。此时无需启动 Cascadeur。
+
+### 2. 连接编辑器
+
+1. 打开 Cascadeur，先使用空白页或作品副本。无需让助手接触原始工程。
+2. 在 **Scripts → MCP → Start script server** 启动官方脚本服务。如果已经启动，直接检查健康状态。服务可执行 Python，只供可信的本机客户端使用。
+3. 回到仓库根目录，运行以下只读命令。
+
+```powershell
+python -m CascadeurTools health
+python -m CascadeurTools Scene.info
+python -m CascadeurTools --request CascadeurTools/examples/inspect.json
+```
+
+健康检查应有 `"ok": true`。第二条返回活动场景，最后一条一次读取场景概况、最多 20 个关节、时间轴和关键帧。成功时检查 `ok`、`completed` 和每项的 `result`。例如空白页可能返回以下内容。
+
+```json
+{
+  "name": "untitled.casc",
+  "path": "",
+  "frame": 0,
+  "object_count": 0,
+  "selection_count": 0,
+  "viewport_count": 1
+}
+```
+
+默认地址为 `http://127.0.0.1:8765`。如果修改过端口，可用 `python -m CascadeurTools health --url http://127.0.0.1:8766`，其他在线命令同样加 `--url`。Bridge 直接连接本机服务，不使用系统代理，不跟随 HTTP 重定向。不要将服务端口开放到公网。
+
+### 3. 试一次有明确结果的操作
+
+打开包含至少 11 帧的**动画副本**，暂停播放。先确认 `frame_count` 足够。下面只移动播放头，不新增关键帧。
+
+```powershell
+python -m CascadeurTools Timeline.info
+python -m CascadeurTools Timeline.set_frame --args '{"frame":10}'
+python -m CascadeurTools Timeline.current_frame
+```
+
+最后应返回 `10`。帧号从 0 开始。如果终端丢失 JSON 引号，把 `{"op":"Timeline.set_frame","args":{"frame":10}}` 保存到 UTF-8 文件 `frame.json`，改用 `python -m CascadeurTools --request frame.json`。要回到原来的位置，传入最初读到的帧号。
+
+## 在 MCP 与 Python 里使用
+
+### 已有官方 MCP 的用户
+
+保留原有连接。只需把仓库根目录加入 **Cascadeur 内嵌 Python** 的搜索路径。最简单的方式是在外部终端生成一条包含当前路径的表达式。
+
+```powershell
+python -m CascadeurTools Scene.info --script
+```
+
+把输出原样交给官方 `run_script` 的 `code` 参数。`--script` 本身只生成代码。编辑器进程加载后，同一进程中的后续请求只需一行。
+
+```python
+__import__("CascadeurTools").call("Timeline.info")
+```
+
+如果想手动配置，在脚本控制台或 `run_script` 里执行下面的代码。把示例路径改成你自己的解压目录，注意应当指向包的**上一级**。
+
+```python
+import sys
+root = r"D:\tools\CascadeurTools"
+if root not in sys.path:
+    sys.path.insert(0, root)
+
+import CascadeurTools as ct
+print(ct.__file__)
+print(ct.API.diagnostics())
+print(ct.call("Scene.info"))
+```
+
+模块会缓存。不同的 MCP 请求之间不要依赖局部变量。仓库更新后先保存工作，暂停预览和约束，再显式调用 `ct.reload_tools()`。如果切换了安装副本，请先核对 `ct.__file__`。不要将 `resources/scripts/stubs` 加入 Python 搜索路径。
+
+### 从外部 Python 发起批处理
+
+在仓库根目录运行。外部使用 Bridge，真正的场景操作由编辑器执行。下面只向官方服务发送**一次**请求。
+
+```python
+from CascadeurTools import Bridge
+
+report = Bridge.run({"batch": [
+    {"op": "Scene.info"},
+    {"op": "Skeleton.joints", "args": {"limit": 20}},
+    {"op": "Timeline.info"},
+    {"op": "Keyframe.list_keys"}
+]})
+for item in report["results"]:
+    print(item["op"], item["ok"], item.get("result", item.get("error")))
+```
+
+批处理会先核对函数签名，再依次执行。默认遇错停止，已完成的编辑会保留。分发成功不等于异步任务完成。绑定、物理和反烘焙可用 `Jobs.start`、`Jobs.status`，或在**外部 Python** 用 `Bridge.run_job`。遇到超时，先查活动页、`Jobs.active` 和 `Jobs.history`，避免重复写入。
+
+### 从场景检查到人物操作
+
+下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
+
+```python
+import CascadeurTools as ct
+
+print(ct.Scene.selection())
+print(ct.Scene.objects(name="*hand*", limit=10))
+print(ct.catalog(module="Pose", query="character"))
+print(ct.help("Pose.restore_character"))
+```
+
+**预览 IK。** 在内置 Cascy 的临时副本中尝试以下代码。其他角色先用 `ct.IK.describe()` 查看自己的 Box 和 Point。多角色场景需明确绑定归属。
+
+```python
+import CascadeurTools as ct
+
+plan = ct.IK.chain(
+    points=["arm_Box_l", "forearm_Box_l"],
+    target=[28, 102, 6],
+    frame=0,
+)
+print(plan["status"], plan["planned"], plan["drivers"])
+```
+
+默认只预览。先检查目标可达性、轨道、锁定和关键帧，确定允许修改后才使用相同参数加 `apply=True`。应用后检查 `observed` 和 `max_driver_error`。若返回 `partial`，已有部分修改，应先核对或撤销。
+
+**让编程助手使用工具库。** 可以直接提供仓库位置和以下工作要求，详见 [AGENTS.md](AGENTS.md)。
+
+> 处理 Cascadeur 时优先使用 CascadeurTools。先读取 Scene.info 和 Timeline.info，按任务查询 catalog 或 help。对当前绑定优先用唯一 UUID。只返回需要的字段，能合并的只读查询用 batch。首次写入前说明对象、帧范围和预期效果，写入后读回结果。发生超时先检查状态，不要重发整批命令。
+
+## 功能列表
+
+工具库围绕官方 `run_script` 组织了 **21 个可查询模块、368 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+
+| 模块 | 接口数 | 主要功能 | 常用入口 |
+|---|---:|---|---|
+| [Scene](CascadeurTools/QUICK_REFERENCE.md#scene) | 38 | 多场景、活动页、选择、相机、网格、视口、另存与工作状态恢复 | `info`、`objects`、`save_workspace`、`restore_workspace` |
+| [Skeleton](CascadeurTools/QUICK_REFERENCE.md#skeleton) | 12 | 关节层级、父子关系、骨骼编号、名称和 UUID 解析 | `joints`、`hierarchy`、`resolve`、`reparent` |
+| [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 18 | Quick Rig 模板匹配、自动推断、RigBuilder、绑定拆除计划与重建 | `match_template`、`infer_template`、`rebuild_rig` |
+| [Controller](CascadeurTools/QUICK_REFERENCE.md#controller) | 20 | 控制器查询、轴锁、可见性、可选性、分组、运动学和点约束 | `configure`、`locks`、`kinematics`、`point_constraint` |
+| [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 17 | 局部及世界变换、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`capture_character`、`compare_character` |
+| [Keyframe](CascadeurTools/QUICK_REFERENCE.md#keyframe) | 12 | 插键、移除、烘焙、插值、曲线切线与区段编辑 | `list_keys`、`insert`、`set_interpolation`、`graph_tangents` |
+| [Timeline](CascadeurTools/QUICK_REFERENCE.md#timeline) | 24 | 帧范围、播放和循环、精确选区、轨道、文件夹及层级调整 | `info`、`set_frame`、`select_exact`、`jump_key` |
+| [AutoPosing](CascadeurTools/QUICK_REFERENCE.md#autoposing) | 18 | 手柄识别、附加点、手指、逐帧锁定、自动解锁和目标求解 | `handles`、`set_locked`、`solve` |
+| [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
+| [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
+| [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
+| [Retarget](CascadeurTools/QUICK_REFERENCE.md#retarget) | 9 | 骨对匹配、路径映射、角色比例、根运动模式、跨场景迁移和逐帧验证 | `bone_map`、`transfer`、`transfer_from_tab`、`verify` |
+| [FBX](CascadeurTools/QUICK_REFERENCE.md#fbx) | 15 | 场景、模型和动画导入导出、追加模型、Take、GLB 及文本 glTF 检查 | `import_animation`、`export_scene`、`export_glb`、`inspect_gltf` |
+| [IK](CascadeurTools/QUICK_REFERENCE.md#ik) | 11 | 两段解析与多段链、框架定向、雅可比、点附着、极点、旋转限位、框架连接 | `chain`、`jacobian`、`pole`、`connection` |
+| [IKConstraints](CascadeurTools/QUICK_REFERENCE.md#ikconstraints) | 7 | 连续帧求解、常驻目标跟随、目标曲线、可选补键、暂停和导出定义 | `solve_range`、`start`、`status`、`stop` |
+| [Jobs](CascadeurTools/QUICK_REFERENCE.md#jobs) | 6 | 异步任务、结果条件、超时、取消、历史和进行中任务查询 | `submit`、`start`、`status`、`history` |
+| [Viewport](CascadeurTools/QUICK_REFERENCE.md#viewport) | 9 | 视口布局、显示组件、相机跟踪、朝向、单帧渲染和状态检查 | `layout`、`display`、`orient`、`render` |
+| [Menu](CascadeurTools/QUICK_REFERENCE.md#menu) | 9 | 菜单搜索、运行条件、参数映射、专用派发和危险操作限制 | `describe`、`routes`、`perform` |
+| [Actions](CascadeurTools/QUICK_REFERENCE.md#actions) | 59 | 工具栏、动作生成、轨迹、优先帧、批量改名、网格、媒体及服务操作 | `motion_tracks`、`motion_generation`、`trajectory_axis` |
+| [API](CascadeurTools/QUICK_REFERENCE.md#api) | 10 | 原生符号索引、运行时成员、方法调用、调用链、动作和诊断 | `stub_index`、`members`、`pipeline`、`diagnostics` |
+| [Audit](CascadeurTools/QUICK_REFERENCE.md#audit) | 4 | 菜单覆盖、原生符号可用性、交叉查询和保存审计结果 | `lookup`、`menus`、`native`、`save` |
+
+### 配套工具
+
+- **[Bridge](CascadeurTools/Bridge.py)** 提供本机 MCP 客户端、请求生成、批量结果检查、串行任务和逐帧导出。PNG 导出需要外部 Python 装有 Pillow，视频还需 PyAV 和可用的 libx264 编码器。
+- **[Regression](CascadeurTools/Regression.py)** 提供分阶段人物回归。只在专用空白测试环境运行。先用 `python -m CascadeurTools.Regression --help` 查看用例，确认对应样例可用后再单独选择。实机测试会创建副本和报告，可能改动编辑器状态。
+- **[LiveLinkPlayback](CascadeurTools/LiveLinkPlayback.py)** 提供 UE 独立缓存预览、官方源逐帧确认和本机共享内存联动。**[LiveLinkHost](CascadeurTools/LiveLinkHost.py)** 用于外部端口检查，退出操作仅限明确拥有的空白测试进程。**[LiveLinkMulticast](CascadeurTools/LiveLinkMulticast.py)** 可在已验证的 Windows 构建上暂停或恢复回环组播。退组保留 UDP 端口。[连接和清理步骤](CascadeurTools/LiveLinkPreview.md)
+- **[原生索引](CascadeurTools/data/api_index.json)** 收录 29 个类型存根文件的 1,783 个符号条目。[动作索引](CascadeurTools/data/actions.json)有 597 个 ID。[菜单映射](CascadeurTools/data/menu_routes.json)单列 374 条，包含 335 条无静态排除标记的路由，以及 31 条破坏性、6 条不稳定轨迹、2 条许可限制记录。这些数字有交集，不能相加当作功能总数。运行时仍需检查活动场景、选区、工具版本及许可。
+
+## 性能与精度
+
+### 同一组查询，四次请求合成一次
+
+在 Windows 上使用外部 Python 3.12、官方本机 MCP 0.3.1 和一个未保存的空白场景，读取相同的四项数据。预热一次，交替改变执行顺序，分别计时并逐项比较结果。计时包含 Python 客户端、MCP 往返和编辑器调度。
+
+| 调用方式 | 请求数 | 第 1 轮 | 第 2 轮 | 第 3 轮 | 第 4 轮 | 中位数 |
+|---|---:|---:|---:|---:|---:|---:|
+| 分别调用 | 4 | 19.990 s | 17.988 s | 18.504 s | 17.007 s | 18.246 s |
+| `batch` | 1 | 4.509 s | 4.997 s | 4.996 s | 3.502 s | 4.753 s |
+
+四轮读回一致。**本次等待时间按中位数缩短约 74%，完成同一组查询约快 3.84 倍。** 这组数据受编辑器当时的空闲调度影响很大。它衡量请求合并的收益，不能推算单次求解速度、其他机器的耗时或固定的 token 节省比例。
+
+在空白页保持场景不变，执行 `python -m CascadeurTools.examples.benchmark` 即可[复测](CascadeurTools/examples/benchmark.py)。实际工作中还可用 `limit` 和 `offset` 分页，用 `ct.help` 只读取一个签名，或用 `API.pipeline` 的 `emit=False` 让大型中间对象留在宿主内。助手只需传操作名和参数，可省去反复生成场景遍历、对象查找和事务代码。
+
+### 动画操作的实测结果
+
+以下为 Cascadeur 2026.2.3 上的临时样例读回。位置用场景距离单位，旋转和方向用度。RMS 为均方根误差。不同 Rig、绑定结构和目标可达性会改变结果。数值对照不评判动作的艺术效果。
+
+| 操作 | 样本和方法 | 读回结果 |
+|---|---|---|
+| [单帧 IK](CascadeurTools/IK.md) | Cascy、Quinn、Rokoko、Backflip 各 9 项 | 36/36 达默认容差。驱动点最大偏差不超过 0.005574，段长最大误差低于 0.000026 |
+| [常驻和连续 IK](CascadeurTools/IKConstraints.md) | 4 个样例共 28 组，84 个连续帧和 56 次常驻求解 | 最大驱动点误差 0.008537。常驻单次求解中位 75.336 ms，不含定时等待 |
+| 全身姿势恢复 | Backflip 的 172 个对象、565 个通道，跨帧写入及保存重开 | 局部及世界位置最大误差低于 0.000206，旋转低于 0.00017°，局部缩放一致 |
+| 脚部滑动修复 | 左脚 5 个支撑点，11 帧，向第 10 帧注入水平偏移 1.2 | 最大漂移从 1.201052 降至 native 的 0.011282 或 pin 的 0.006970。keep_keys 在该样例未改善 |
+| 重定向 | Backflip → UE4 Mannequin，46 帧 × 39 对骨骼 | 根位置最大差 0.03883，旋转 RMS 0.445°，肢段方向 RMS 0.292° |
+| 重定向 | Backflip → UE5 Quinn，同样 46 帧 × 39 对骨骼 | 根位置最大差 0.08855，旋转 RMS 0.896°，肢段方向 RMS 0.958° |
+| 格式往返 | GLB 逐帧核对关节。FBX 的三种导入模式各核对第 32 帧的 58 个关节 | GLB 最大位置误差 0.000330，FBX 抽样最大误差 0.000156 |
+| 反烘焙 | 一份人物回归副本 | 键数由 1,612 降至 361。删减键数不能单独证明所有中间姿势相同 |
+
+### UE 5.8.4 双角色预览
+
+Quinn 和 Manny 各有 89 条轨道。对照第 0–60 帧，逐帧读取两个实际绑定角色的双前臂局部旋转，检查姿势是否跟随游标。两端用同机高精度时钟。下表中延迟从源端调用改帧前计到 UE 读回姿势后，排除起始帧。
+
+| 模式 | 适用场景 | 实测 |
+|---|---|---|
+| `cached` | UE 自己播放已同步的动画，优先保证节奏 | 两轮均 61/61 帧，用时 2.004 和 2.005 秒，接近目标 30 fps |
+| `native` | 官方源驱动，等 UE 确认姿势后再推进 | 重连后三轮均 61/61 帧，3.087–3.120 秒，各轮中位延迟 15.73–17.40 ms |
+| `local` | 两端已有相同动画，只同步帧号和确认 | 61/61 帧，2.088 秒，中位延迟 7.69 ms |
+
+实测双前臂相对首帧转角的最大偏差低于 0.00423°。该数字不含其他骨骼、位移和缩放。原生路径首轮超时只到 58 帧，第二轮虽收齐但耗时 20.953 秒。重连后仍有约 350 ms 的停顿，无法保证稳定 30 fps。实际改姿势的延迟更高，单角色在线时约 287–308 ms，双角色在线约 400 ms。`local` 与 `cached` 不传送新编辑的姿势。[详细测量和适用边界](CascadeurTools/LiveLinkPreview.md)
+
+## 环境、测试与常见问题
+
+| 现象 | 处理方法 |
+|---|---|
+| 找不到 `CascadeurTools` | 在含有 `CascadeurTools/__init__.py` 的仓库根目录运行。检查外部终端和编辑器各自的 `sys.path` 与 `ct.__file__` |
+| 找不到 `csc` | 普通 Python 可查询目录或使用 Bridge。涉及场景的函数必须在 Cascadeur 内嵌 Python 执行 |
+| `health` 失败 | 检查官方服务、回环地址及端口。没有脚本服务的版本可尝试在内嵌控制台直接导入 |
+| 找不到模板、样例或安装文件 | 编辑器内按可执行文件定位。外部要读取安装资源时，设置 `$env:CASCADEUR_HOME = "D:\Apps\Cascadeur"`，指向含 `resources` 的实际安装目录 |
+| 动作已派发但没有变化 | `dispatched` 只表示已发出。检查前提、弹窗、当前帧、轨道和 Jobs 状态。先确认是否已经写入，再决定下一步 |
+| 同名骨骼或多个 Rig | 使用本次场景中的唯一 UUID、完整父链或显式 rig。重开后重新解析，避免复用旧 ID |
+| 导入或导出缺少动画 | 核对格式、选区和许可。GLB 两端默认不带动画，需按素材设置 `options={"include_animation": True, "fps": 30.0}` |
+
+外部 Python 查询和基本 Bridge 请求只需标准库。数值计算使用 NumPy。外部测试建议在虚拟环境中运行，以下命令不会启动编辑器。没有在外部配置本机 Cascadeur 时，检查安装文件的两项会跳过。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install numpy Pillow
+.\.venv\Scripts\python -W error -m unittest discover -s CascadeurTools/tests -p "test_*.py"
+.\.venv\Scripts\python -m compileall -q CascadeurTools
+```
+
+**使用边界**
+
+- 首次操作用副本。打开、切换和关闭刚加载的场景应分次请求。写入前检查帧范围和锁定，操作后比较姿势、键布局和实际角色。
+- 物理碰撞、导出和部分动作受 Cascadeur 版本、许可证及当前工具状态限制。地面交互与完整 Pro 碰撞分开验证。原生实验 IK 的独立效果未确认，七类通用 IK 使用本库几何求解器。
+- 避免直接写入循环非活动帧、创建实验性 Relaxation 或强行执行被隔离的菜单。不要在播放时遍历 Qt 无障碍树或在内置控制台关闭当前执行脚本的场景。
+- 不要执行来源不明的脚本或 JSON。正式项目请保留备份。测试历史仅公开汇总和可分发的测试代码，未随仓库提供用户场景、厂商资源、转储或原始日志。
+
+## 许可
+
+本项目由社区独立维护。原创代码与文档使用 [MIT 许可证](LICENSE)，允许使用、修改、分发和商用，须保留版权与许可声明。Cascadeur、Unreal Engine、各自插件、商标和样例归各权利人所有，请自行取得相应软件和许可。参考 [Cascadeur Python API](https://cascadeur.com/python-api/csc.html) 和 [动作 ID 文档](https://cascadeur.com/help/category/301)。

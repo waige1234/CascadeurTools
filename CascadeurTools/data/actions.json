@@ -1,0 +1,7348 @@
+{
+  "schema_version": 2,
+  "generated_on": "2026-12-07",
+  "installed_version": "2026.2.3.0.16863",
+  "source": "https://cascadeur.com/help/category/301",
+  "note": "Documented action IDs and literal invocations in bundled scripts. Not a runtime availability guarantee; current online documentation may contain newer IDs. Dispatch success is not proof that an action changed the scene.",
+  "actions": [
+    {
+      "id": "Application.Exit",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "退出"
+        ]
+      ]
+    },
+    {
+      "id": "Application.Fix scene",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "修复场景"
+        ]
+      ]
+    },
+    {
+      "id": "Application.Home",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "主页"
+        ],
+        [
+          "帮助",
+          "主页"
+        ]
+      ]
+    },
+    {
+      "id": "Application.Logs folder",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "日志文件夹"
+        ]
+      ]
+    },
+    {
+      "id": "Application.New scene",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "新建场景"
+        ]
+      ]
+    },
+    {
+      "id": "Application.Next scene",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Application.Previous scene",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Application.Repeat last action",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "重复上一操作"
+        ]
+      ]
+    },
+    {
+      "id": "Application.Select all",
+      "category": "Application",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "全选"
+        ]
+      ]
+    },
+    {
+      "id": "AutoPhysicsTool.Set priority frame",
+      "category": "AutoPhysicsTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPhysicsTool.Show all fucrum points",
+      "category": "AutoPhysicsTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPhysicsTool.Snap to Auto Physics",
+      "category": "AutoPhysicsTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPhysicsTool.Switch Auto Physics",
+      "category": "AutoPhysicsTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPhysicsTool.Switch Frozen Auto Physics",
+      "category": "AutoPhysicsTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.AutoPosing",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.AutoUnlock",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.AutoUnlock_MuteCertainErrors",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.SwitchAdditionalPointsDrawing",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.SwitchFingersDrawing",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.SwitchLock",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.SwitchLockOnInterval",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "AutoPosingTool.Update",
+      "category": "AutoPosingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "BallisticTrajectoryTool.Add ballistic trajectory",
+      "category": "BallisticTrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "BallisticTrajectoryTool.Set fixation frame for free rotation",
+      "category": "BallisticTrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "BallisticTrajectoryTool.Snap centers of mass to selected trajectory",
+      "category": "BallisticTrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "BallisticTrajectoryTool.Snap orientation to the ghosts of free rotation",
+      "category": "BallisticTrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "BallisticTrajectoryTool.Switch ballistic ghosts",
+      "category": "BallisticTrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "CameraOrientationTool.Look from above",
+      "category": "CameraOrientationTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "CameraOrientationTool.Look from below",
+      "category": "CameraOrientationTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "CameraOrientationTool.Look from left",
+      "category": "CameraOrientationTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "CameraOrientationTool.Look from right",
+      "category": "CameraOrientationTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "CameraOrientationTool.Switch projection",
+      "category": "CameraOrientationTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Copier.Copy",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "复制"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Copy interval",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "复制间隔"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Copy timeline interval",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "复制时间轴区间"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Copy tracks hierarchy",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "复制轨道层级"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Paste",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "粘贴"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Paste interval",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "粘贴间隔"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Paste into interval",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "粘贴到区间"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Paste timeline interval",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "粘贴时间轴间隔"
+        ]
+      ]
+    },
+    {
+      "id": "Copier.Paste tracks hierarchy",
+      "category": "Copier",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "粘贴轨道层级"
+        ]
+      ]
+    },
+    {
+      "id": "DefaultFbxSynchronization.Export scene to default FBX",
+      "category": "DefaultFbxSynchronization",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "同步",
+          "将场景导出为默认FBX"
+        ]
+      ]
+    },
+    {
+      "id": "DefaultFbxSynchronization.Import animation from default FBX",
+      "category": "DefaultFbxSynchronization",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "同步",
+          "从默认FBX导入动画"
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Animation from selected frames.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Animation.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Fbx/Dae",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出 Fbx/Dae"
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Glb",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出 Glb/Gltf"
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Model.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Model.Usd...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出USD",
+          "导出模型为USD..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Scene from selected frames.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Scene from selected objects.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Scene.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Export.Scene.Usd...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出USD",
+          "导出场景 USD..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Selection groups...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出选择组..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.Video...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出视频..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Add model to selected.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Add model.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Animation to selected frames.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Animation to selected objects.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Animation.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Animation.Usd...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入 USD",
+          "导入动画 USD..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Bones id...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Fbx/Dae",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入 Fbx/Dae"
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Glb",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入 Glb/Gltf/Vrm(a)"
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Model.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Model.Usd...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入 USD",
+          "导入模型 USD..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Scene to current...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入场景到当前..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Scene.Fbx...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Import.Scene.Usd...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入 USD",
+          "导入场景 USD..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.Selection groups...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入选择组..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Open autosave file...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "打开自动保存文件..."
+        ]
+      ]
+    },
+    {
+      "id": "File.Open...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "打开"
+        ]
+      ]
+    },
+    {
+      "id": "File.Resave.Convert bytes to casc with selected scene",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Resave.Resave StartPose twists bytes files",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Resave.Resave bytes files",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Resave.Resave twists bytes files",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "File.Save",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "保存"
+        ]
+      ]
+    },
+    {
+      "id": "File.Save as (no assets)",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "另存为...（不含资产）"
+        ]
+      ]
+    },
+    {
+      "id": "File.Save as new version",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "另存为新版本"
+        ]
+      ]
+    },
+    {
+      "id": "File.Save as...",
+      "category": "File",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "另存为..."
+        ]
+      ]
+    },
+    {
+      "id": "GhostTool.Disable ghost",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Disable ghost outline",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Ghosts for selected frames",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Keyframe ghosts",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Neighbor frame ghosts",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Next frames ghosts",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "GhostTool.Previous frames ghosts",
+      "category": "GhostTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Help.About Cascadeur",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "关于",
+          "关于 Cascadeur"
+        ]
+      ]
+    },
+    {
+      "id": "Help.About FFmpeg",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "关于",
+          "关于 FFmpeg"
+        ]
+      ]
+    },
+    {
+      "id": "Help.About FreeType",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "关于",
+          "关于 FreeType"
+        ]
+      ]
+    },
+    {
+      "id": "Help.About Qt",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "关于",
+          "关于 Qt"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.Discord",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "Discord"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.Facebook",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "Facebook"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.Instagram",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "Instagram"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.LinkedIn",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "LinkedIn"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.TikTok",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "TikTok"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.X",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "X"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Community.Youtube",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "社区",
+          "YouTube"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Contact us",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "联系我们"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Discord help bot",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "Discord 帮助机器人"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Documentation",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "文档"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Hotkeys",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "热键"
+        ]
+      ]
+    },
+    {
+      "id": "Help.How to begin",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "如何开始"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Plans",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "计划"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Python API",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "Python API"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Report a bug",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "报告错误"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Roadmap",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "路线图"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Sync license",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "同步许可证"
+        ]
+      ]
+    },
+    {
+      "id": "Help.Video lessons",
+      "category": "Help",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "帮助",
+          "视频教程"
+        ]
+      ]
+    },
+    {
+      "id": "HomeScreen.ShowSyncLicenseDialog",
+      "category": "HomeScreen",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Change coordinate system",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "更改坐标系"
+        ]
+      ]
+    },
+    {
+      "id": "ManipulatorsController.Decrease radius",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Decrease sensitivity",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Global",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Increase radius",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Increase sensitivity",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Local",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Relative",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Rotate",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.RotateManipulator.Tail",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.RotateManipulator.Tail.Global",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.RotateManipulator.Tail.Local",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Scale",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Select",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Select axis X",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Select axis Y",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Select axis Z",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Select screen plane",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Translate",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ManipulatorsController.Translator.Move Down",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "翻译器",
+          "向下移动平移器"
+        ]
+      ]
+    },
+    {
+      "id": "ManipulatorsController.Translator.Move Left",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "翻译器",
+          "平移器向左移动"
+        ]
+      ]
+    },
+    {
+      "id": "ManipulatorsController.Translator.Move Right",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "翻译器",
+          "平移器向右移动"
+        ]
+      ]
+    },
+    {
+      "id": "ManipulatorsController.Translator.Move Up",
+      "category": "ManipulatorsController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "翻译器",
+          "向上移动平移器"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Mirror on current frame",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "在当前帧镜像"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Mirror on interval",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "在间隔上镜像"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Mirror pelvis position",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "镜像骨盆位置"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Planes.Set by 3 objects",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "由3个对象设定的平面"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Planes.XY",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "XY 平面"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Planes.XZ",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "XZ 平面"
+        ]
+      ]
+    },
+    {
+      "id": "MirrorTool.Planes.YZ",
+      "category": "MirrorTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "镜像工具",
+          "YZ 平面"
+        ]
+      ]
+    },
+    {
+      "id": "ObjectWatchingTool.Switch camera mode",
+      "category": "ObjectWatchingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ObjectWatchingTool.Track object with camera",
+      "category": "ObjectWatchingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "ObjectWatchingTool.Track selection with camera",
+      "category": "ObjectWatchingTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Change fix in objects",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "更改对象中的固定"
+        ]
+      ]
+    },
+    {
+      "id": "Scene.Delete objects",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "命令",
+          "删除对象"
+        ]
+      ]
+    },
+    {
+      "id": "Scene.Edit mode.Change",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Edit mode.Current frame",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Edit mode.Neighbors",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Edit mode.Selection",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Fixing interpolation on change interval",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Inbetween interpolation switcher",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Pivot mode.Change",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Pivot mode.Fixed pivot",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Pivot mode.Moving pivot",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Redo",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "重做"
+        ]
+      ]
+    },
+    {
+      "id": "Scene.Set fixed interpolation on change",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Set key on change",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Scene.Undo",
+      "category": "Scene",
+      "sources": [
+        "https://cascadeur.com/help/category/301",
+        "resources/scripts/python/commands/export_to_roblox.py:190",
+        "resources/scripts/python/commands/expotr_to_daz.py:167",
+        "resources/scripts/python/samples/api_document.py:724",
+        "resources/scripts/python/commands/custom_export/export_inplace_animation.py:198"
+      ],
+      "verification": "documented_and_bundled_script",
+      "menus": [
+        [
+          "编辑",
+          "撤销"
+        ]
+      ]
+    },
+    {
+      "id": "Selectable.Auto Posing",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Ballistic Trajectories",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Boxes",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Camera Objects",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Centers of Mass",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Colliders",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Direction Controllers",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Edges",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Joints",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Linked scenes meshes",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Locator",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Objects Trajectories",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Points",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.ProtoVisualizer",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Rigid Bodies",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Shaded Meshes",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Selectable.Spline IK",
+      "category": "Selectable",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "绑定组 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional1 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 1 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.Bind.Group Additional2 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "添加选择组",
+          "附加绑定组 2 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional1 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加1 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.MultiSelection.Group Additional2 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组（添加）",
+          "多选组 附加2 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选组 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选组 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选组 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选组 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "单选 组 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional1 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 1 9"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 0",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 0"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 1",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 1"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 2",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 2"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 3",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 3"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 4",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 4"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 5",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 5"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 6",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 6"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 7",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 7"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 8",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 8"
+        ]
+      ]
+    },
+    {
+      "id": "SelectionGroups.SingleSelection.Group Additional2 9",
+      "category": "SelectionGroups",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "选择组",
+          "附加单选组 2 9"
+        ]
+      ]
+    },
+    {
+      "id": "Settings.Reset all to factory settings",
+      "category": "Settings",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "重置所有为出厂设置"
+        ]
+      ]
+    },
+    {
+      "id": "Settings.Reset workspace changes",
+      "category": "Settings",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "重置工作区更改"
+        ]
+      ]
+    },
+    {
+      "id": "Settings.Save current settings as default",
+      "category": "Settings",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "将当前设置保存为默认设置"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Add folder",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Add frame(s)",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "添加帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Add objects to track",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Add track",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "添加轨道"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Add|Remove key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "添加|删除关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Add|Remove key on Interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "按间隔添加|删除关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Add|Remove key on all tracks",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Bezier clamped.Bezier clamped on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔限制",
+          "贝塞尔 限制贝塞尔 在当前帧限制"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Bezier clamped.Bezier clamped on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔限制",
+          "贝塞尔 限制贝塞尔 在选定区间上限制贝塞尔"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Bezier viscous.Bezier viscous on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔黏性",
+          "贝塞尔 粘性贝塞尔 在当前帧的粘性贝塞尔"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Bezier viscous.Bezier viscous on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔黏性",
+          "贝塞尔 粘性贝塞尔 在选定区间上应用粘性贝塞尔"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Bezier.Bezier on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔",
+          "当前帧的贝塞尔"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Bezier.Bezier on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "贝塞尔",
+          "在选定区间应用贝塞尔"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change IK|FK key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "更改 IK|FK 关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change IK|FK key on interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "更改区间上的IK|FK关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change fulcrum",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "更改支点"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change label",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "更改标签"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change to FK key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to FK key on interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to GR key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to GR key on interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to IK key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to IK key on interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Change to fulcrum key",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "更改为支点关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change to fulcrum key on interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "将区间内关键帧更改为支点关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Change.Intrepolation",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Clear custom tangents on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Clear custom tangents on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Create cycle",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Create cycle with position and rotation offsets",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Create cycle with position offset",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Decrease scroll bar max frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "减少滚动条最大帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Expand selection left",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Expand selection right",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Fixed.Fixed on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "已修复",
+          "固定在当前帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Fixed.Fixed on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "已修复",
+          "固定到选定区间"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.IK FK type.FK type on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.IK FK type.FK type on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.IK FK type.GR type on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.IK FK type.GR type on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.IK FK type.IK FK type on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "IK/FK 类型",
+          "当前帧的 IK/FK 类型"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.IK FK type.IK FK type on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "IK/FK 类型",
+          "所选区间的 IK/FK 类型"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.IK FK type.IK type on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.IK FK type.IK type on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Increase scroll bar max frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "增加滚动条最大帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Interval iterative process",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "区间迭代过程"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Invert frame indicator hotkeys",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Iterative process",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "迭代过程"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Keyframe play",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "关键帧播放"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Linear.Linear on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "线性",
+          "在当前帧线性插值"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Linear.Linear on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "线性",
+          "在选定区间线性化"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Loop mode",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Merge tracks",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "合并轨道"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Move frames left",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Move frames right",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Move selected tracks down",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "向下移动所选轨道"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Move selected tracks up",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "向上移动所选轨道"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Narrow selection left",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Narrow selection right",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Next frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "下一帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Next key frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "下一关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Play",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "播放"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Previous frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "上一帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Previous key frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "上一关键帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Remove cycles",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Remove frames",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "删除帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Remove track",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Resize cycles",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Resize interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "调整间隔大小"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Select all tracks",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Set cycle inactive frames",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Set timeline by selected",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "按所选项目设置时间轴"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Step.Step on current frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "步骤",
+          "在当前帧步进"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Step.Step on selected interval",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "插值",
+          "步骤",
+          "在选定间隔上步进"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.Switch label",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.To first frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "到第一帧"
+        ]
+      ]
+    },
+    {
+      "id": "Timeline.To last frame",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Timeline.Tracks stretching mode",
+      "category": "Timeline",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "时间轴",
+          "轨道拉伸模式"
+        ]
+      ]
+    },
+    {
+      "id": "TrajectoryTool.All trajectories",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Direction mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Edge trajectories",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Fixed axis.Free rotation",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Fixed axis.Rotation in X-plane",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Fixed axis.Rotation in Y-plane",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Fixed axis.Rotation in Z-plane",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Object and edge trajectories",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Parent trajectories",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Reset Selected Tangents",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotate mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotated axis.X-axis rotated",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotated axis.Y-axis rotated",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotated axis.Z-axis rotated",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotation display mode.Global",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotation display mode.Global with translation",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotation display mode.Local",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Rotation hierarchy mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Set left border trajectory interval",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Set right border trajectory interval",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Set trajectory interval",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Show fixed set of trajectories",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "显示固定轨迹集"
+        ]
+      ]
+    },
+    {
+      "id": "TrajectoryTool.Show fixed set of trajectories GUI",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Switch trajectory activity",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Switch trajectory fixed mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Trajectory edit mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Translate mode",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TrajectoryTool.Using only key frames",
+      "category": "TrajectoryTool",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "TweenMachine.Attract to average position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸引到平均位置",
+          "吸附到当前帧的平均位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to average position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸引到平均位置",
+          "吸附到当前帧平均位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to average position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸引到平均位置",
+          "吸引到所选帧的平均位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to average position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸引到平均位置",
+          "吸引到所选帧的平均位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inertial position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到惯性位置",
+          "吸附到当前帧惯性位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inertial position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到惯性位置",
+          "吸附到当前帧惯性位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inertial position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到惯性位置",
+          "将选定帧吸引到惯性位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inertial position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到惯性位置",
+          "将选定帧吸附到惯性位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to interpolation position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到插值位置",
+          "将当前帧吸附到插值位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to interpolation position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到插值位置",
+          "吸附到当前帧插值位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to interpolation position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到插值位置",
+          "将选定帧吸附到插值位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to interpolation position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到插值位置",
+          "将选定帧吸附到插值位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inverse inertial position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到反向惯性位置",
+          "吸附到当前帧的反向惯性位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inverse inertial position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到反向惯性位置",
+          "吸附到当前帧的反向惯性位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inverse inertial position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到反向惯性位置",
+          "将选定帧吸引至反向惯性位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to inverse inertial position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到反向惯性位置",
+          "将选定帧吸引到反向惯性位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to next position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到下一个位置",
+          "将当前帧吸引到下一个位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to next position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到下一个位置",
+          "将当前帧吸附到下一位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to next position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到下一个位置",
+          "将选定帧吸引到下一个位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to next position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到下一个位置",
+          "将选定帧吸附到下一位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to previous position.Current frame",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到上一个位置",
+          "将当前帧吸附到前一位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to previous position.Current frame (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到上一个位置",
+          "将当前帧吸附到前一位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to previous position.Selected frames",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到上一个位置",
+          "将选定帧吸引到前一位置"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Attract to previous position.Selected frames (hard)",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "吸附到上一个位置",
+          "将选定帧吸附到前一位置（硬）"
+        ]
+      ]
+    },
+    {
+      "id": "TweenMachine.Tween machine",
+      "category": "TweenMachine",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "补间姿势工具",
+          "补间机器"
+        ]
+      ]
+    },
+    {
+      "id": "View.Align to camera",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Align to camera lock",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Animation unbaking",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Audio",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "音频"
+        ]
+      ]
+    },
+    {
+      "id": "View.AutoInterpolation_Interpolations",
+      "runtime_note": "Not registered in 2026.2.3; use toolbar > Adjust keys and interpolation",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.AutoInterpolation_Keys",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Bind texture",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Bind video",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "参考视频"
+        ]
+      ]
+    },
+    {
+      "id": "View.Center camera",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Composition",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.FixFoot",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.FixFoot_KeepKeyFrames",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Hide not selected",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "隐藏未选中项"
+        ]
+      ]
+    },
+    {
+      "id": "View.Hide selected",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "隐藏所选"
+        ]
+      ]
+    },
+    {
+      "id": "View.Isometric Grid",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Make all visible",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "使所有对象可见"
+        ]
+      ]
+    },
+    {
+      "id": "View.MocapTool",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.MotionGeneration_Run",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "View.Retargeting_Copy",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "重定向复制"
+        ]
+      ]
+    },
+    {
+      "id": "View.Retargeting_Paste",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "编辑",
+          "重定向粘贴"
+        ]
+      ]
+    },
+    {
+      "id": "View.Silhouette mode",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "剪影模式"
+        ]
+      ]
+    },
+    {
+      "id": "View.Unbind texture",
+      "category": "View",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Viewport.FOV decrease",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Viewport.FOV increase",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Viewport.Four Viewports",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Viewport.One Viewport",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Viewport.Set default FOV",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "设置默认FOV"
+        ]
+      ]
+    },
+    {
+      "id": "Viewport.Two Viewports",
+      "category": "Viewport",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Always show selected objects",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Auto Posing",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.AutoPhysics Fulcrum Points",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.AutoPhysics Ghosts",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.AutoPhysics Trajectories Center Mass",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Ballistic Trajectories",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Boxes",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Camera Objects",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Centers of Mass",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Centers of Mass Grounder",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Colliders",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Edges",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Joints",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Linked scenes meshes",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Locator",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Manipulators",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Objects Trajectories",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Pivot",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Points",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.ProtoVisualizer",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Rigid Bodies",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Shaded Meshes",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Spline IK",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Textures",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.Wireframe Meshes",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Visible.X-Ray",
+      "category": "Visible",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.AutoPosing mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.Box controller mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.Joint mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.Mesh mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.Point controller mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.Rigging view mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.AllModes.View mode",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "VisualizerStateController.GroupModes.Switch edit modes",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "切换编辑模式"
+        ]
+      ]
+    },
+    {
+      "id": "VisualizerStateController.GroupModes.Switch extra edit modes",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "切换额外编辑模式"
+        ]
+      ]
+    },
+    {
+      "id": "VisualizerStateController.GroupModes.Switch node edit modes",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "切换节点编辑模式"
+        ]
+      ]
+    },
+    {
+      "id": "VisualizerStateController.GroupModes.Switch view|edit modes",
+      "category": "VisualizerStateController",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "视图",
+          "切换视图|编辑模式"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Control picker",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "控制器选择器"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Event log",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "事件日志"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Graph editor",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "曲线编辑器"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Hotkeys window",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "快捷键窗口"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Node editor",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "节点编辑器"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Object properties",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "对象属性"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Outliner",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "大纲视图"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Physics settings",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "物理设置"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Python console",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "Python 控制台"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Rigging tools",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Window.Scene settings",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "场景设置"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Settings window",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "设置窗口"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Timeline",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "时间轴"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Timeline input settings",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "时间轴输入设置"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Timeline tool bar",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "时间轴工具栏"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Tool bar",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "工具栏"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Tween Machine",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented"
+    },
+    {
+      "id": "Window.Viewport",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "窗口",
+          "视口"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Viewport input settings",
+      "category": "Window",
+      "sources": [
+        "https://cascadeur.com/help/category/301"
+      ],
+      "verification": "documented",
+      "menus": [
+        [
+          "设置",
+          "视口输入设置"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Add to new track",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Add to new track"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Camera.Camera",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Camera",
+          "Camera"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Camera.Camera with aim",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Camera",
+          "Camera with aim"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Camera.Create camera from active viewport",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Camera",
+          "Create camera from active viewport"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Camera.Custom Camera",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Camera",
+          "Custom Camera"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Joint",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Joint"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Lights.Point Light",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Lights",
+          "Point Light"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Lights.Spot Light",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Lights",
+          "Spot Light"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Locator",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Locator"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Primitives.Cube",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Primitives",
+          "Cube"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Primitives.Cylinder",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Primitives",
+          "Cylinder"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Primitives.Grounded Cube",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Primitives",
+          "Grounded Cube"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Primitives.Plane",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Primitives",
+          "Plane"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Primitives.Sphere",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Primitives",
+          "Sphere"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Ruler",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Ruler"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Add.Transform",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Add",
+          "Transform"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Change namespace",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Change namespace"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Additionals",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Additionals"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Delete Point Constraints",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Delete Point Constraints"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Look at",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Look at"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Points",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Points"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Points with spherical position",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Points with spherical position"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.Transform",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "Transform"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Constrain.TransformMulti",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Constrain",
+          "TransformMulti"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Copy|Paste object.Copy object",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Copy|Paste object",
+          "Copy object"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Copy|Paste object.Duplicate object",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Copy|Paste object",
+          "Duplicate object"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Copy|Paste object.Paste object",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Copy|Paste object",
+          "Paste object"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Custom Export.Export in-place animation",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Custom Export",
+          "Export in-place animation"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Custom Export.Tracks hierarchy.Export",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Custom Export",
+          "Tracks hierarchy",
+          "Export"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Custom Export.Tracks hierarchy.Import",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Custom Export",
+          "Tracks hierarchy",
+          "Import"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Export to DAZ",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Export to DAZ"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Export to Roblox",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Export to Roblox"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Go to Bind Pose",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Go to Bind Pose"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Go to T-pose",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Go to T-pose"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Import BVH animation",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Import BVH animation"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Reload event handles",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Reload event handles"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Reload scripts",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Reload scripts"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Select boxes from rig selection",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Select boxes from rig selection"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Transform.Go To Model Pose",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Transform",
+          "Go To Model Pose"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Transform.Remove parent",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Transform",
+          "Remove parent"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Transform.Set Model Pose",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Transform",
+          "Set Model Pose"
+        ]
+      ]
+    },
+    {
+      "id": "Commands.Transform.Set parent",
+      "category": "Commands",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "命令",
+          "Transform",
+          "Set parent"
+        ]
+      ]
+    },
+    {
+      "id": "File.Export.PartsCasc",
+      "category": "File",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "文件",
+          "导出",
+          "导出场景部件"
+        ]
+      ]
+    },
+    {
+      "id": "File.Import.PartsCasc",
+      "category": "File",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "导入场景部件"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Add noise to selected objects",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Add noise to selected objects"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Go to origin",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Go to origin"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Invert selection",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Invert selection"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Keyframe reduction",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Keyframe reduction"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Remove step interpolation frames",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Remove step interpolation frames"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Reverse animation",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Reverse animation"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Animation Scripts.Untwist Animation",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Animation Scripts",
+          "Untwist Animation"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Center of mass.Connect with dir controllers",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Center of mass",
+          "Connect with dir controllers"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Center of mass.Create composite",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Center of mass",
+          "Create composite"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Center of mass.Create from rigids",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Center of mass",
+          "Create from rigids"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Center of mass.Snap mesh to the center of mass",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Center of mass",
+          "Snap mesh to the center of mass"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Add box",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Add box"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Add capsule",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Add capsule"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Add kinematic mesh",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Add kinematic mesh"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Delete selected",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Delete selected"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Generate by skinning",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Generate by skinning"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Collision.Generate convex mesh",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Collision",
+          "Generate convex mesh"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Debug.Run tests",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Debug",
+          "Run tests"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Debug.Select object by id",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Debug",
+          "Select object by id"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Chain",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Chain"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Frames To Selected",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Frames To Selected"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Jacobian to Chain",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Jacobian to Chain"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Point On Frame",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Point On Frame"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Pole Vector",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Pole Vector"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Relaxation To Selected",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Relaxation To Selected"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Rotation Limit",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Rotation Limit"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Add Two Frame Connection Point",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Add Two Frame Connection Point"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.IK.Remove Experimental Beh",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "IK",
+          "Remove Experimental Beh"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.MCP.Start script server",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "MCP",
+          "Start script server"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.MCP.Stop script server",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "MCP",
+          "Stop script server"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Meshy.Start Cascadeur bridge",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Meshy",
+          "Start Cascadeur bridge"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Meshy.Stop Cascadeur bridge",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Meshy",
+          "Stop Cascadeur bridge"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Print mesh info",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Print mesh info"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Quick export.Export to default folder",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Quick export",
+          "Export to default folder"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Quick export.Print export path",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Quick export",
+          "Print export path"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Quick export.Reexport",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Quick export",
+          "Reexport"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Quick export.Set default export",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Quick export",
+          "Set default export"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Quick export.Set/Read default folder export",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Quick export",
+          "Set/Read default folder export"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Add joint behaviour",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Add joint behaviour"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Batch rename",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Batch rename"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Bind additional joint",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Bind additional joint"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Change rigid bodies mass",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Change rigid bodies mass"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Correct Auto Rig Pro proto rig",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Correct Auto Rig Pro proto rig"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Correct Daz Genesis8 rig",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Correct Daz Genesis8 rig"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Create edge",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Create edge"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Delete joints with 0 weight",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Delete joints with 0 weight"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Remove joint behaviour",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Remove joint behaviour"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Separate unskinned joints",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Separate unskinned joints"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Set additional parent",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Set additional parent"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig additional.Switch euler filter for selected",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig additional",
+          "Switch euler filter for selected"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig info.Add joints",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig info",
+          "Add joints"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig info.Create",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig info",
+          "Create"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig info.Remove",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig info",
+          "Remove"
+        ]
+      ]
+    },
+    {
+      "id": "Scripts.Rig info.Save json",
+      "category": "Scripts",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "脚本",
+          "Rig info",
+          "Save json"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Acrobatic",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "杂技"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Any",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "任意"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Combat",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "战斗"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Fall",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "下落"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Ground",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "地面"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Jump",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "跳跃"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Run",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "运行"
+        ]
+      ]
+    },
+    {
+      "id": "View.AIstyle.Walk",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "样式",
+          "行走"
+        ]
+      ]
+    },
+    {
+      "id": "View.Bind images",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "视图",
+          "绑定图像"
+        ]
+      ]
+    },
+    {
+      "id": "View.Inbetweening_Run",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "时间轴",
+          "补间开始"
+        ]
+      ]
+    },
+    {
+      "id": "View.Inbetweening_SelectRootMotionReference",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "编辑",
+          "选择根运动参考"
+        ]
+      ]
+    },
+    {
+      "id": "View.Live Link (Start UE connection)",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "同步",
+          "Live Link（启动 UE 连接）"
+        ]
+      ]
+    },
+    {
+      "id": "View.Reference image",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "文件",
+          "导入",
+          "参考照片"
+        ]
+      ]
+    },
+    {
+      "id": "View.Unbind images",
+      "category": "View",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "视图",
+          "解绑图像"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Animation layers",
+      "category": "Window",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "窗口",
+          "动画层"
+        ]
+      ]
+    },
+    {
+      "id": "Window.Tween machine",
+      "category": "Window",
+      "sources": [
+        "Cascadeur 2026.2.3 MainMenuBar"
+      ],
+      "verification": "menu_observed",
+      "menus": [
+        [
+          "窗口",
+          "补间机器"
+        ]
+      ]
+    }
+  ],
+  "menu_observed_on": "2026-12-18"
+}

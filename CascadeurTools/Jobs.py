@@ -1,0 +1,339 @@
+"""Pollable Cascadeur work. One active job; never block the GUI thread."""
+import math
+import copy
+import inspect
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+
+from . import _core, _host, AutoPhysics, Keyframe, Pose, Rigging, Timeline, Unbaking
+
+_job = globals().get('_job')
+_history = globals().get('_history', {})
+
+
+def _log():
+    return Path(os.environ['LOCALAPPDATA'])/'Nekki Limited/Cascadeur/logs/cascadeur_log.log'
+
+
+def _solver_report(offset):
+    with _log().open('rb') as stream:
+        stream.seek(offset)
+        data = stream.read()
+    limited = (b'Pro License Required for Full AutoPhysics' in data or
+               b'limited to floor interactions' in data)
+    # The license permits a solve, but neither it nor "Fix collisions solved"
+    # proves that a particular collider made contact.
+    scope = 'floor_only' if limited else (
+        'pro_available' if _core.app().is_pro_features_available() is True else 'unverified')
+    return b'Autophysics core finished' in data, scope
+
+
+def _solver_kind(offset):
+    """Ragdoll and regular physics emit the same core-finished line."""
+    with _log().open('rb') as stream:
+        stream.seek(offset)
+        text = stream.read()
+    if text.count(b'Autophysics core finished')!=1 or b'Command: load scene' in text:
+        return 'ambiguous'
+    if b'Ragdoll solved' in text:
+        return 'ragdoll'
+    return 'ambiguous' if b'AutoPhysics will be skipped' in text else 'physics'
+
+
+def _capture(ds, frames):
+    bv = ds.behaviour_viewer()
+    result = {}
+    for point in bv.get_behaviours('Point'):
+        obj = bv.get_behaviour_owner(point)
+        data = Pose._data_id(ds, obj, 'Transform', 'global_position')
+        result[str(obj)] = [tuple(map(float, Pose._read_value(ds, data, i))) for i in frames]
+    if not result or not all(math.isfinite(v) for rows in result.values() for xyz in rows for v in xyz):
+        raise ValueError('Need finite character point samples')
+    return result
+
+
+def _result(job, status, **details):
+    reply = dict(job_id=job['id'], operation=job['operation'], status=status, **details)
+    if status != 'pending':
+        job.clear()
+        job.update(id=reply['job_id'], result=copy.deepcopy(reply))
+        _history[reply['job_id']] = job['result']
+        while len(_history)>64:
+            del _history[next(iter(_history))]
+    return reply
+
+
+def start(kind, mode=None, timeout=120, **options):
+    """Start physics or ragdoll (all/keys), unbaking or rig. Poll status(job_id).
+
+    require_pro gates application on native Pro availability and no floor-only warning.
+    This does not certify actual contacts with a collision shape.
+    """
+    global _job
+    operation = kind
+    _available(timeout)
+    require_pro = options.pop('require_pro', False) if operation == 'physics' else False
+    if not isinstance(require_pro,bool):
+        raise ValueError('require_pro must be boolean')
+    if operation not in ('physics','ragdoll','unbaking','rig') or (options and operation != 'rig'):
+        raise ValueError('Expected physics (optional require_pro), ragdoll, unbaking or rig with rig options')
+    if _host.dialog():
+        raise RuntimeError('Resolve pending dialog first')
+    ds = _core.domain_scene()
+    j = dict(id=uuid.uuid4().hex, operation=operation, scene=ds, deadline=time.monotonic()+timeout)
+    if operation == 'rig':
+        if mode is not None:
+            raise ValueError('Rig has no mode')
+        j['rig'] = Rigging.auto_rig(**options)
+        if j['rig']['status']=='blocked':
+            _job = j
+            return _result(j,'blocked',rig=j['rig'])
+        j['phase'] = 'verify_rig'
+    else:
+        selection = Timeline.selection()
+        frames = sorted(selection['frames'])
+        if len(frames)<2 or not selection['layer_ids'] or frames != list(range(frames[0], frames[-1]+1)):
+            raise ValueError('Select a contiguous character interval')
+        if len(ds.behaviour_viewer().get_behaviours('RigInfo')) != 1:
+            raise ValueError('Verification requires one rig')
+        j.update(frames=frames, selection=selection, mode=mode, points=_capture(ds,frames),
+                 keys=Keyframe.list_keys(details=True), phase='verify')
+        if operation in ('physics','ragdoll'):
+            if mode not in (None,'all','keys') or AutoPhysics.enabled():
+                raise ValueError('Start with physics off and mode all or keys')
+            panel = AutoPhysics.settings()
+            if panel['ragdoll.ragdoll']!=(operation=='ragdoll'):
+                raise ValueError('Set ragdoll.ragdoll to match the requested solver before starting')
+            flags = AutoPhysics.state()
+            if flags['all_fulcrums'] or flags['key_fulcrums']:
+                raise ValueError('Turn off the independent fulcrum visualizer first')
+            j['parameters'] = panel
+            j.update(phase='solve', offset=_log().stat().st_size, require_pro=require_pro,
+                     selected=set(ds.selector().selected().ids))
+            AutoPhysics.set_enabled(True)
+        else:
+            Unbaking.run('full' if mode is None else mode)
+    _job = j
+    return _result(j,'pending',phase=j['phase'])
+
+
+def status(job_id):
+    """Advance one phase on a separate idle call; only report observed changes as completed."""
+    j = _job
+    if not j or j['id'] != job_id:
+        if job_id in _history:
+            return copy.deepcopy(_history[job_id])
+        raise ValueError('Unknown or expired job')
+    if 'result' in j:
+        return copy.deepcopy(j['result'])
+    if time.monotonic() >= j['deadline']:
+        return _result(j,'timeout')
+    try:
+        ds = _core.domain_scene()
+        if ds != j['scene']:
+            return _result(j,'failed',reason='Active scene changed')
+        if _host.dialog():
+            return _result(j,'blocked',reason='Resolve native dialog; no automatic replay')
+        if j['phase']=='observe':
+            return _observe(j)
+        if j['phase'] == 'verify_rig':
+            state = Rigging.status()
+            if not state['rig_mode'] and len(state['rigs']) == 1 and ds.behaviour_viewer().get_behaviours('Point'):
+                return _result(j,'completed',observed=state,rig=j['rig'])
+        elif j['phase'] == 'solve':
+            if (not AutoPhysics.enabled() or Timeline.selection() != j['selection']
+                    or set(ds.selector().selected().ids) != j['selected']):
+                return _result(j,'failed',reason='Preview or interval changed')
+            solved, scope = _solver_report(j['offset'])
+            if solved:
+                j['collision_scope'] = scope
+                if (_solver_kind(j['offset'])!=j['operation'] or
+                        AutoPhysics.settings()!=j['parameters'] or AutoPhysics.state()['frozen']):
+                    return _result(j,'failed',reason='Solver, parameters or freeze state changed',applied=False)
+                if j['require_pro'] and scope != 'pro_available':
+                    AutoPhysics.turn_off()
+                    reason = 'Pro license required' if scope=='floor_only' else 'Pro features unavailable or unknown'
+                    return _result(j,'blocked',collision_scope=scope,reason=reason,applied=False)
+                if Keyframe.list_keys(details=True) != j['keys']:
+                    return _result(j,'failed',reason='Keys changed during solve')
+                j['phase'] = 'verify'
+                AutoPhysics.apply(j['mode'] or 'all')
+        else:
+            keys = Keyframe.list_keys(details=True)
+            after = _capture(ds,j['frames'])
+            before = j['points']
+            if before.keys() != after.keys():
+                return _result(j,'failed',reason='Point set changed')
+            changed = sum(math.dist(a,b)>1e-4 for k in before for a,b in zip(before[k],after[k]))
+            layout = lambda rows: {r['layer_id']:r['frames'] for r in rows}
+            count = lambda rows: sum(len(r['frames']) for r in rows)
+            evidence = dict(changed_samples=changed,keys=[count(j['keys']),count(keys)],
+                            layout_unchanged=layout(keys)==layout(j['keys']))
+            if 'collision_scope' in j:
+                evidence['collision_scope'] = j['collision_scope']
+            if j['operation'] in ('physics','ragdoll') and j['mode']=='keys' and not evidence['layout_unchanged']:
+                return _result(j,'failed',reason='Keys changed',**evidence)
+            if changed or (j['operation']=='unbaking' and keys!=j['keys']):
+                return _result(j,'completed',**evidence)
+        return _result(j,'pending',phase=j['phase'])
+    except Exception as exc:
+        return _result(j,'failed',reason=str(exc))
+
+
+def cancel(job_id):
+    """Stop monitoring only; does not undo dispatched native work."""
+    if not _job or _job['id'] != job_id or 'result' in _job:
+        raise ValueError('No such pending job')
+    return _result(_job,'cancelled')
+
+
+def active():
+    """Inspect without advancing a solver or dispatching an operation."""
+    if not _job or 'result' in _job:
+        return None
+    left = _job['deadline']-time.monotonic()
+    if left<=0:
+        _result(_job,'timeout')
+        return None
+    return dict(job_id=_job['id'],operation=_job['operation'],phase=_job['phase'],
+                remaining_seconds=left,polls=_job.get('polls',0))
+
+
+def history(limit=10):
+    """Recent terminal receipts, newest first. Retained in this host process only."""
+    if type(limit)!=int or not 1<=limit<=64:
+        raise ValueError('Choose 1 to 64 receipts')
+    active()
+    return copy.deepcopy(list(reversed(_history.values()))[:limit])
+
+
+def _available(timeout):
+    if type(timeout) not in (int,float) or not 0<timeout<=3600:
+        raise ValueError('timeout must be in (0,3600]')
+    pending = active()
+    if pending:
+        raise RuntimeError('Previous job still pending: '+pending['job_id'])
+
+
+def _at(data,path):
+    if not isinstance(path,list):
+        raise ValueError('Use a list path')
+    for key in path:
+        if ((type(key)==str and isinstance(data,dict) and key in data)
+                or (type(key)==int and isinstance(data,list) and 0<=key<len(data))):
+            data = data[key]
+        else:
+            raise ValueError('Invalid observation path '+repr(path))
+    return data
+
+
+def _equal(a,b):
+    if type(a) in (int,float) and type(b) in (int,float):
+        return a==b
+    if type(a)!=type(b):
+        return False
+    if isinstance(a,list):
+        return len(a)==len(b) and all(_equal(x,y) for x,y in zip(a,b))
+    if isinstance(a,dict):
+        return a.keys()==b.keys() and all(_equal(a[k],b[k]) for k in a)
+    return a==b
+
+
+def _matches(before,current,check):
+    path = check.get('path',[])
+    a,b = _at(before,path),_at(current,path)
+    if ('equals' in check)==('changed' in check):
+        raise ValueError('Specify either equals or changed=True')
+    if 'changed' in check:
+        if check['changed'] is not True or 'tolerance' in check:
+            raise ValueError('Use changed=True without tolerance')
+        return not _equal(a,b)
+    expected = check['equals']
+    if 'tolerance' in check:
+        tol = check['tolerance']
+        if any(type(x) not in (int,float) or not math.isfinite(x) for x in (tol,b,expected)) or tol<0:
+            raise ValueError('Use finite numbers and nonnegative tolerance')
+        return abs(expected-b)<=tol
+    return _equal(b,expected)
+
+
+# Only these queries can run repeatedly. Dual-purpose APIs below cannot receive arguments.
+_READ = set("""Scene.current Scene.info Scene.list_scenes Scene.objects Scene.selection Scene.viewports
+Scene.assets Scene.mesh_points Controller.groups Viewport.controls Viewport.components Menu.items Menu.describe
+Timeline.info Timeline.layers Timeline.selection Timeline.current_frame Timeline.playback
+Keyframe.list_keys Keyframe.curve Rigging.status Skeleton.joints AutoPosing.state
+AutoPhysics.state AutoPhysics.settings AutoPhysics.frame_settings AutoPhysics.point_settings
+AutoPhysics.mass_properties Animation.additive_state Animation.inbetweening Animation.inbetween_cleanup
+Animation.tween_settings Animation.foot_slide Animation.sample Unbaking.settings Pose.capture""".split())
+
+
+def _read(check):
+    from . import call
+    op,args = check['op'],check.get('args',{})
+    if (not isinstance(args,dict) or op not in _READ or 'scene' in args or
+            (args and op in ('Timeline.playback','Animation.inbetweening','Animation.inbetween_cleanup'))):
+        raise ValueError('Expected a read-only active scene observation')
+    return call(op,**args)
+
+
+def submit(op, checks, args=None, stable=2, timeout=120):
+    """Dispatch one catalog operation once. Verify all check paths over consecutive idle polls.
+
+    checks=[{'op':'Timeline.info','path':['frame'],'equals':8}]. Use changed=True
+    instead of equals to compare to baseline. Requires at least one initially unmet goal.
+    """
+    global _job
+    from . import _function, call
+    _available(timeout)
+    args = {} if args is None else args
+    if (not isinstance(op,str) or op.startswith(('Jobs.','API.')) or
+            op in ('Scene.close','Scene.new','Scene.open_file','Scene.activate','Timeline.toggle_playback')
+            or not isinstance(args,dict) or 'scene' in args
+            or (op=='Scene.run_action' and args.get('action_id')=='Timeline.Play')):
+        raise ValueError('Use a single scene-local operation and bounded playback')
+    inspect.signature(_function(op)).bind(**args)
+    if not isinstance(checks,list) or not 1<=len(checks)<=32 or type(stable)!=int or not 1<=stable<=100:
+        raise ValueError('Use 1–32 checks and 1–100 stable polls')
+    if _host.dialog():
+        raise RuntimeError('Resolve pending dialog first')
+    checks = json.loads(json.dumps(checks,allow_nan=False))
+    before, initial = [], []
+    for check in checks:
+        if not isinstance(check,dict) or 'op' not in check or set(check)-{'op','args','path','equals','changed','tolerance'}:
+            raise ValueError('Invalid observation')
+        value = _read(check)
+        initial.append(_matches(value,value,check))
+        before.append(value)
+    if all(initial):
+        raise ValueError('All targets already satisfied; add a changed check')
+    _job = j = dict(id=uuid.uuid4().hex, operation=op, scene=_core.domain_scene(),
+                    deadline=time.monotonic()+timeout, phase='observe',checks=checks,
+                    before=before, polls=0, hits=0, stable=stable)
+    try:
+        result = call(op,**args)
+        if isinstance(result,dict) and (result.get('ok') is False or result.get('status') in
+                ('blocked','failed','cancelled','timeout','partial','review','error')):
+            return _result(j,'blocked' if result.get('status')=='blocked' else 'failed',
+                           reason=str(result)[:512])
+    except Exception as exc:
+        return _result(j,'failed',reason=str(exc))
+    return _result(j,'pending',phase='observe',dispatch=result)
+
+
+def _observe(j):
+    hits, observed = [], []
+    for before,check in zip(j['before'],j['checks']):
+        current = _read(check)
+        hits.append(_matches(before,current,check))
+        value = _at(current,check.get('path',[]))
+        observed.append(value if len(repr(value))<=512 else {'summary':repr(value)[:256]+'...'})
+    j['polls']+=1
+    j['hits'] = j['hits']+1 if all(hits) else 0
+    status = 'completed' if j['hits']>=j['stable'] else 'pending'
+    if time.monotonic()>=j['deadline']:
+        status='timeout'
+    return _result(j,status,phase='observe',polls=j['polls'],consecutive=j['hits'],
+                   matched=hits,observed=observed)
