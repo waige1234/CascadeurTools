@@ -203,6 +203,20 @@ plan = A.transfer("motion.json", 1, mapping=mapping)
 print(plan["pairs"], plan["supports"])
 ```
 
+### 保存检查点与中断续作
+
+在授权的场景副本上先预览。实际创建会另存并改变活动页路径。下面的例子只检查目录，不写文件。
+
+```python
+from pathlib import Path
+import CascadeurTools as ct
+
+root = str(Path.home() / "walk-checkpoint-01")
+print(ct.Checkpoint.create(root))
+```
+
+[检查点与恢复](CascadeurTools/Recovery.md)包含可运行的阶段计划和跨进程示例。任务中断后先查 `Checkpoint.status`。若写入未完成，从最近验收通过的版本提取新副本，保留原页检查。外部客户端 `Bridge.run_recovery` 可限制请求数和调度时间。
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -237,7 +251,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **30 个可查询模块、415 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **32 个可查询模块、427 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -252,6 +266,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
+| [Checkpoint](CascadeurTools/QUICK_REFERENCE.md#checkpoint) | 5 | 场景与工具状态快照、离线查询、事件历史、完整性校验 | `create`、`status`、`inspect`、`history`、`verify` |
+| [Recovery](CascadeurTools/QUICK_REFERENCE.md#recovery) | 7 | 分阶段写入与独立验收、暂停与续作、提取历史版本、重开工作副本 | `validate`、`advance`、`control`、`checkout`、`open_checkout`、`restore`、`audit` |
 | [Retarget](CascadeurTools/QUICK_REFERENCE.md#retarget) | 9 | 骨对匹配、路径映射、角色比例、根运动模式、跨场景迁移和逐帧验证 | `bone_map`、`transfer`、`transfer_from_tab`、`verify` |
 | [AdvancedRetarget](CascadeurTools/QUICK_REFERENCE.md#advancedretarget) | 9 | 双足、四足与自定义骨架、异构映射、脚底接地、腾空保留、逐顶点蒙皮复核 | `profile`、`save_clip`、`bone_map`、`transfer`、`verify`、`verify_skin` |
 | [FBX](CascadeurTools/QUICK_REFERENCE.md#fbx) | 21 | 场景、模型、动画、Take、GLB/glTF、FBX 分数帧率校准、代理导入和往返验收 | `import_animation`、`export_scene`、`inspect_gltf`、`import_calibrated`、`verify_import`、`restore_timing` |

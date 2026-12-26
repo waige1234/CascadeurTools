@@ -509,3 +509,21 @@
 - `AdvancedRetarget.transfer_from_tab(source_tab, source_first, source_last, first, *, source_options=None, **options)` — Read a different open tab without switching it. Apply only to the active target.
 - `AdvancedRetarget.verify(clip, first, *, rig=None, kind='auto', overrides=None, reference=0, feet=None, pairs=None, mapping=None, scale=None, root='relative', offset=(0, 0, 0), yaw=None, ground='skin', floor=0.0, flight=0.5, limit=30.0, meshes=None, skin=True, position=0.05, rotation=0.1, skin_tolerance=0.001)` — Recompute targets from the protected reference and independently read bones, feet and skin.
 - `AdvancedRetarget.verify_skin(first, last, *, rig=None, meshes=None, tolerance=0.001, weight_tolerance=0.0001)` — Compare all evaluated vertices against weights, inverse binds and current joint matrices.
+
+## Checkpoint
+
+- `Checkpoint.create(path, stages=None, *, apply=False)` — Preview or save a baseline and optional verified stages. Saving changes the active path.
+- `Checkpoint.history(path, limit=20, before=None)` — List recent intents, saves and interruptions, optionally before a sequence number.
+- `Checkpoint.inspect(path, stage=None)` — Inspect stage IDs or one complete trusted stage offline before approving execution.
+- `Checkpoint.status(path)` — Read the last durable event and concurrency token offline, without running the plan.
+- `Checkpoint.verify(path, generation=None)` — Offline integrity check of the journal and selected committed scene, tools and samples.
+
+## Recovery
+
+- `Recovery.advance(path, token)` — Execute one ready stage OR confirm a provisional save/checkout on a later idle request.
+- `Recovery.audit(path)` — Compare the active work page to the durable sample, key layout and observable tools.
+- `Recovery.checkout(path, token, generation=None, *, apply=False)` — Preview or extract a fresh work pair from the last accepted or an earlier generation.
+- `Recovery.control(path, token, action)` — Pause/resume at ready boundaries or cancel future stages, preserving all snapshots.
+- `Recovery.open_checkout(path, token)` — Open a verified checkout in a new tab. Keep previous tabs and wait for host idle.
+- `Recovery.restore(path, token, *, apply=False)` — Audit checkout motion first, optionally restore observable workspace. Confirm separately.
+- `Recovery.validate(stages)` — Validate all scene-local workflow stages and their independent final observations offline.

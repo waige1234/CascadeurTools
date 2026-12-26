@@ -139,6 +139,39 @@ def run_workflow(steps, interval=.5, **connection):
     return result
 
 
+def run_recovery(path, token, *, max_requests=20, budget=120, interval=.25,
+                 stop=None, progress=None, **connection):
+    """External only. Bound new requests, never resend or silently adopt a newer token.
+
+    stop() and progress(event) run in the client. On timeout inspect Checkpoint.status.
+    The budget limits dispatch, not the duration of an individual native operation.
+    """
+    import math
+    from pathlib import Path
+    if (type(max_requests) is not int or not 1 <= max_requests <= 10000
+            or type(budget) not in (int, float) or not math.isfinite(budget) or budget <= 0
+            or type(interval) not in (int, float) or not .1 <= interval <= 30
+            or connection.get('envelope') or not Path(path).is_absolute()
+            or any(fn is not None and not callable(fn) for fn in (progress, stop))):
+        raise ValueError('Expected absolute path, plain results and bounded calls')
+    deadline = time.monotonic() + budget
+    event = dict(token=token)
+    for count in range(max_requests):
+        if count:
+            time.sleep(min(interval, max(0, deadline-time.monotonic())))
+        if stop is not None and stop():
+            return dict(event, requests=count, stopped='client')
+        if time.monotonic() >= deadline:
+            return dict(event, requests=count, stopped='budget')
+        event = run(dict(op='Recovery.advance', args=dict(path=str(path), token=event['token'])),
+                    **connection)
+        if progress:
+            progress(dict(event))
+        if event['state'] not in ('ready', 'verifying'):
+            return dict(event, requests=count+1, stopped=event['state'])
+    return dict(event, requests=max_requests, stopped='limit')
+
+
 def run_queue(tasks, interval=.5):
     """Run verified tasks in order. Stop at any non-completion; never replay on errors."""
     import inspect

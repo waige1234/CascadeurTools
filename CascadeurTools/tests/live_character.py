@@ -60,7 +60,11 @@ def _owned_paths():
     names=['fixture.casc','saved.casc','workspace.casc','rig_backup.working.casc']
     if _state.get('version_test'):
         names.append('fixture_001.casc')
-    return {(_state['folder']/name).resolve() for name in names}
+    paths = {(_state['folder']/name).resolve() for name in names}
+    if _state.get('recovery'):
+        from .live_recovery import owned
+        paths.update(owned())
+    return paths
 
 
 def reopen_saved(name='saved.casc'):

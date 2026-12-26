@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+长任务或断线恢复先读 [Recovery.md](CascadeurTools/Recovery.md)。仅在授权副本使用全新绝对路径。先查 Checkpoint.status、inspect、verify，核对版本和活动页。每次用刚验收的 token，verifying 只复核。writing 或 partial 时不要重发写入，先确认无在途任务，再显式 checkout、open_checkout、restore、advance，每次独立请求。不得覆盖旧页或公开检查点。
+
 四足、异构或蒙皮重定向先读 [AdvancedRetarget.md](CascadeurTools/AdvancedRetarget.md)。检查站姿和映射方向，保护参考帧。只在授权副本预览后写入，后续请求复核关节、接地和蒙皮。绑定求解器可能改写目标，partial 时停下。
 
 涉及分数帧率、重采样和 FBX 交换时先看 [Timing.md](CascadeurTools/Timing.md)。原始时钟与序号代理分开，导入用独立空白临时页，下一请求逐骨核验，导出后复读。不得用代理播放时长或键数证明姿势一致。
