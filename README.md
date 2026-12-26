@@ -124,6 +124,25 @@ for item in report["results"]:
 
 批处理会先核对函数签名，再依次执行。默认遇错停止，已完成的编辑会保留。分发成功不等于异步任务完成。绑定、物理和反烘焙可用 `Jobs.start`、`Jobs.status`，或在**外部 Python** 用 `Bridge.run_job`。遇到超时，先查活动页、`Jobs.active` 和 `Jobs.history`，避免重复写入。
 
+### 让工作流按结果继续
+
+在已有动画的人物副本中运行下面的只读示例。两次采样留在宿主中，MCP 只返回步骤状态、样本数量、旋转峰值和前几个超限帧。可在两次采样间插入已核准的编辑，并按任务设置误差上限。
+
+```python
+import CascadeurTools as ct
+
+steps = [
+    {"id": "base", "op": "Sampling.capture"},
+    {"id": "check", "op": "AnimationDiff.check",
+     "args": {"sample": {"$ref": "base"}, "position": 0.001, "rotation": 0.01},
+     "output": {"count": ["samples"], "degrees": ["metrics", "rotation", "max"],
+                "frames": ["frames_over"]}}
+]
+print(ct.Workflow.run(steps))
+```
+
+需要自动等待物理或绑定任务时，在外部 Python 用 `ct.Bridge.run_workflow(steps)`。工作流遇到未改善、超限或核验失败会停止，已执行的修改仍会保留。详见[工作流、采样与差异验收](CascadeurTools/Workflow.md)。
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -158,7 +177,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **21 个可查询模块、368 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **24 个可查询模块、380 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -178,6 +197,9 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [IK](CascadeurTools/QUICK_REFERENCE.md#ik) | 11 | 两段解析与多段链、框架定向、雅可比、点附着、极点、旋转限位、框架连接 | `chain`、`jacobian`、`pole`、`connection` |
 | [IKConstraints](CascadeurTools/QUICK_REFERENCE.md#ikconstraints) | 7 | 连续帧求解、常驻目标跟随、目标曲线、可选补键、暂停和导出定义 | `solve_range`、`start`、`status`、`stop` |
 | [Jobs](CascadeurTools/QUICK_REFERENCE.md#jobs) | 6 | 异步任务、结果条件、超时、取消、历史和进行中任务查询 | `submit`、`start`、`status`、`history` |
+| [Workflow](CascadeurTools/QUICK_REFERENCE.md#workflow) | 7 | 步骤预检、结果引用、条件执行、阈值验收、异步等待和模板 | `run`、`validate`、`advance`、`save` |
+| [Sampling](CascadeurTools/QUICK_REFERENCE.md#sampling) | 3 | 多关节批量采样、离散帧和局部复采 | `capture`、`select`、`resample` |
+| [AnimationDiff](CascadeurTools/QUICK_REFERENCE.md#animationdiff) | 2 | 位姿偏差、峰值、均方根、异常帧和对象定位 | `compare`、`check` |
 | [Viewport](CascadeurTools/QUICK_REFERENCE.md#viewport) | 9 | 视口布局、显示组件、相机跟踪、朝向、单帧渲染和状态检查 | `layout`、`display`、`orient`、`render` |
 | [Menu](CascadeurTools/QUICK_REFERENCE.md#menu) | 9 | 菜单搜索、运行条件、参数映射、专用派发和危险操作限制 | `describe`、`routes`、`perform` |
 | [Actions](CascadeurTools/QUICK_REFERENCE.md#actions) | 59 | 工具栏、动作生成、轨迹、优先帧、批量改名、网格、媒体及服务操作 | `motion_tracks`、`motion_generation`、`trajectory_axis` |

@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+需要传参或按实际效果停止时优先用 [Workflow](CascadeurTools/Workflow.md)，多骨骼多帧读取用 Sampling，验收用 AnimationDiff。只返回所需字段。复采子集只证明该子集。工作流等待时按 job_id 在后续请求调用 Workflow.advance，禁止重发或并发改场景。
+
 处理 Cascadeur 工作时先查 [README](README.md) 与 [函数速查](CascadeurTools/QUICK_REFERENCE.md)，优先复用现有工具库。按当前版本查询 ct.catalog 和 ct.help，使用官方本机 MCP 的 run_script。无须安装新的服务。
 
 - 外部 Python 先运行 `python -m CascadeurTools health`，再读 `Scene.info`。在编辑器内直接导入工具库。不要把 stubs 加入运行路径。

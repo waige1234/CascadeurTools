@@ -435,3 +435,24 @@
 - `IKConstraints.start(constraints, *, first=None, last=None, reference=None, interval_ms=50, insert_keys=False, apply=False)` — Arm active-scene IK on the GUI thread. Requires apply=True. Stop before editing rig topology.
 - `IKConstraints.status()` — Read the resident solver state and last measurements without triggering an evaluation.
 - `IKConstraints.stop()` — Stop the timer and remove only this session's subscriptions. Previously solved poses remain.
+
+## Sampling
+
+- `Sampling.capture(references=None, first=None, last=None, *, frames=None, step=1, space='local', channels=('position', 'rotation'), scene=None)` — Sample UUIDs or unique names, default all joints and data frames. Scale is always local.
+- `Sampling.resample(sample, references=None, frames=None, scene=None)` — Read only requested baseline objects and frames again. Never merge unverified values.
+- `Sampling.select(sample, references=None, frames=None)` — Extract an independent subset of an existing sample without reading the host.
+
+## AnimationDiff
+
+- `AnimationDiff.check(sample, references=None, frames=None, *, position=0.0001, rotation=0.0001, scale=0.0001, limit=10, scene=None)` — Resample a baseline or subset. full_baseline only covers the original sampled scope.
+- `AnimationDiff.compare(before, after, *, position=0.0001, rotation=0.0001, scale=0.0001, limit=10)` — Compare aligned samples with absolute tolerances. Rotation in degrees, examples per channel.
+
+## Workflow
+
+- `Workflow.abandon(job_id)` — Discard remaining steps. Does not cancel native work or erase the Jobs receipt.
+- `Workflow.active()` — Return the job ID of the pending workflow without advancing it.
+- `Workflow.advance(job_id)` — Poll the owned job once and continue only after observed completion in the same scene.
+- `Workflow.load(path)` — Load and validate a trusted JSON plan. Does not execute the plan.
+- `Workflow.run(steps)` — Run once. On pending, call advance(job_id) on later host requests. No rollback.
+- `Workflow.save(steps, path)` — Save a validated JSON workflow to a new file. Never overwrite an existing file.
+- `Workflow.validate(steps)` — Check all signatures, references and condition syntax without calling any operation.

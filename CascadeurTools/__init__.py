@@ -10,12 +10,16 @@ from ._core import CascadeurError, CapabilityError, ModifyError, jsonable
 __version__ = '1.0.0'
 MODULES = ('Scene', 'Skeleton', 'Rigging', 'Controller', 'Pose', 'Keyframe',
            'Timeline', 'AutoPosing', 'AutoPhysics', 'Unbaking', 'Animation', 'Retarget', 'FBX', 'API', 'Jobs',
-           'Menu', 'Viewport', 'Audit', 'Actions', 'IK', 'IKConstraints')
+            'Menu', 'Viewport', 'Audit', 'Actions', 'IK', 'IKConstraints',
+            'Sampling', 'AnimationDiff', 'Workflow')
 
 
 def reload_tools():
     """Explicitly refresh library modules after editing files; does not edit scenes."""
     import sys
+    workflow = sys.modules.get(__name__ + '.Workflow')
+    if workflow is not None and workflow.active():
+        raise RuntimeError('Finish or abandon the pending workflow before reload')
     importlib.invalidate_caches()
     runtime = sys.modules.get(__name__ + '.IKConstraints')
     if runtime is not None:
@@ -26,7 +30,8 @@ def reload_tools():
     order = ('_core', '_host', '_mapping', 'Scene', 'Skeleton', 'Pose', 'Timeline', 'Keyframe',
              'Animation', 'Rigging', 'Controller', 'AutoPosing', 'AutoPhysics',
              'Unbaking', 'Retarget', 'FBX', 'API', 'Jobs', 'Bridge', '_state','Menu','Viewport','Audit','Actions',
-             '_ik_math','IK','IKConstraints','LiveLinkPlayback','LiveLinkMulticast')
+              '_ik_math','IK','IKConstraints','LiveLinkPlayback','LiveLinkMulticast',
+              'Sampling','AnimationDiff','Workflow')
     reloaded = []
     for name in order:
         fullname = __name__ + '.' + name

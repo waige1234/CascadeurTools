@@ -128,6 +128,17 @@ def run_verified(op, checks, args=None, stable=2, timeout=120, interval=.5):
     return wait(first['job_id'],interval) if first['status']=='pending' else first
 
 
+def run_workflow(steps, interval=.5, **connection):
+    """External only. Dispatch once, then advance pending jobs on separate MCP requests."""
+    if type(interval) not in (int,float) or not .1 <= interval <= 30 or connection.get('envelope'):
+        raise ValueError('Use plain results and an interval of 0.1 to 30 seconds')
+    result = run({'op':'Workflow.run','args':{'steps':steps}}, **connection)
+    while result['status']=='pending':
+        time.sleep(interval)
+        result = run({'op':'Workflow.advance','args':{'job_id':result['job_id']}}, **connection)
+    return result
+
+
 def run_queue(tasks, interval=.5):
     """Run verified tasks in order. Stop at any non-completion; never replay on errors."""
     import inspect

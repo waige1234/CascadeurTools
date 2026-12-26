@@ -120,6 +120,13 @@ def start(kind, mode=None, timeout=120, **options):
     return _result(j,'pending',phase=j['phase'])
 
 
+def _same_keys(left, right):
+    # Undo can change enumeration order without changing any track or section.
+    def by_id(rows):
+        return sorted(rows, key=lambda row: row['layer_id'])
+    return by_id(left) == by_id(right)
+
+
 def status(job_id):
     """Advance one phase on a separate idle call; only report observed changes as completed."""
     j = _job
@@ -157,7 +164,7 @@ def status(job_id):
                     AutoPhysics.turn_off()
                     reason = 'Pro license required' if scope=='floor_only' else 'Pro features unavailable or unknown'
                     return _result(j,'blocked',collision_scope=scope,reason=reason,applied=False)
-                if Keyframe.list_keys(details=True) != j['keys']:
+                if not _same_keys(Keyframe.list_keys(details=True), j['keys']):
                     return _result(j,'failed',reason='Keys changed during solve')
                 j['phase'] = 'verify'
                 AutoPhysics.apply(j['mode'] or 'all')
@@ -176,7 +183,7 @@ def status(job_id):
                 evidence['collision_scope'] = j['collision_scope']
             if j['operation'] in ('physics','ragdoll') and j['mode']=='keys' and not evidence['layout_unchanged']:
                 return _result(j,'failed',reason='Keys changed',**evidence)
-            if changed or (j['operation']=='unbaking' and keys!=j['keys']):
+            if changed or (j['operation']=='unbaking' and not _same_keys(keys,j['keys'])):
                 return _result(j,'completed',**evidence)
         return _result(j,'pending',phase=j['phase'])
     except Exception as exc:
@@ -289,7 +296,7 @@ def submit(op, checks, args=None, stable=2, timeout=120):
     from . import _function, call
     _available(timeout)
     args = {} if args is None else args
-    if (not isinstance(op,str) or op.startswith(('Jobs.','API.')) or
+    if (not isinstance(op,str) or op.startswith(('Jobs.','API.','Workflow.')) or
             op in ('Scene.close','Scene.new','Scene.open_file','Scene.activate','Timeline.toggle_playback')
             or not isinstance(args,dict) or 'scene' in args
             or (op=='Scene.run_action' and args.get('action_id')=='Timeline.Play')):
@@ -315,7 +322,8 @@ def submit(op, checks, args=None, stable=2, timeout=120):
     try:
         result = call(op,**args)
         if isinstance(result,dict) and (result.get('ok') is False or result.get('status') in
-                ('blocked','failed','cancelled','timeout','partial','review','error')):
+                ('blocked','failed','cancelled','timeout','partial','review','error',
+                 'not_improved','unmet','exceeded','license_blocked')):
             return _result(j,'blocked' if result.get('status')=='blocked' else 'failed',
                            reason=str(result)[:512])
     except Exception as exc:
