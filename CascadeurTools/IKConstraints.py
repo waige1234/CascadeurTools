@@ -296,17 +296,20 @@ def _signature(ds,watched,frame):
 def _busy():
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QGuiApplication
-    if QGuiApplication.mouseButtons()!=Qt.MouseButton.NoButton:
-        return 'dragging'
     if QGuiApplication.modalWindow() is not None:
         return 'modal'
     if Jobs.active() or Viewport.render_state()['active']:
         return 'busy'
+    if QGuiApplication.mouseButtons()!=Qt.MouseButton.NoButton:
+        return 'dragging'
     if Timeline.playback()['playing']:
         return 'playing'
 
 
 def _step(run):
+    if run is _active and run.get('tick'):
+        run['tick'](run)
+        return
     if run is not _active or run['paused'] or run['running']:
         return
     run['running']=True
@@ -389,6 +392,11 @@ def start(constraints,*,first=None,last=None,reference=None,interval_ms=50,inser
                 ticks=0,names=[s['name'] for s in specs],last=None)
     run=dict(report=report,view=_core.view_scene(),ds=ds,specs=specs,watch=_watch(plans,specs),
              paused=False,running=False,seen=None,subscriptions=[])
+    return _arm(run,interval_ms)
+
+
+def _arm(run,interval_ms):
+    global _active
     import events
     def activated(scene):
         if run is _active and scene!=run['ds']:
@@ -442,6 +450,9 @@ def resume():
     """Revalidate and request a fresh evaluation after an explicit pause or a resolved error."""
     if _active is None or not _active['paused']:
         raise RuntimeError('Expected a paused IK session')
+    if _active.get('tick'):
+        from . import LiveIK
+        return LiveIK.resume()
     IK._ready(_active['ds'])
     _active.update(paused=False,seen=None,undo=None)
     _active['report'].pop('error',None)

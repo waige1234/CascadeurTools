@@ -100,7 +100,7 @@ def _prepare(steps):
             raise ValueError('Expected op')
         if not isinstance(key, str) or not key.isidentifier() or key in seen:
             raise ValueError('Use unique step identifiers')
-        if (op.startswith(('Workflow.', 'API.', 'Menu.', 'Actions.', 'Checkpoint.', 'Recovery.')) or op in _BLOCK
+        if (op.startswith(('Workflow.', 'API.', 'Menu.', 'Actions.', 'Checkpoint.', 'Recovery.', 'LiveIK.', 'MotionRelay.')) or op in _BLOCK
                 or op.startswith('Jobs.') and op not in ('Jobs.start', 'Jobs.submit')):
             raise ValueError('Use a separate request for ' + op)
         fn = _function(op)
@@ -113,7 +113,7 @@ def _prepare(steps):
             if (not isinstance(child, str) or (child in _BLOCK and child not in (
                     'FBX.import_scene', 'FBX.import_model', 'FBX.import_animation',
                     'FBX.add_model', 'FBX.import_glb')) or
-                    child.startswith(('Workflow.', 'API.', 'Menu.', 'Jobs.', 'Actions.', 'Checkpoint.', 'Recovery.'))):
+                    child.startswith(('Workflow.', 'API.', 'Menu.', 'Jobs.', 'Actions.', 'Checkpoint.', 'Recovery.', 'LiveIK.', 'MotionRelay.'))):
                 raise ValueError('Unsupported nested operation')
             inspect.signature(_function(child)).bind(**args.get('args', {}))
             if child.startswith('FBX.export') or child == 'Animation.fix_foot':

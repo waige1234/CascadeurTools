@@ -1,0 +1,378 @@
+"""Continuous IK with a read-only preview and a paced, ordered single-pass clock."""
+import copy
+import time
+import uuid
+from . import (Actions, AnimationDiff, FootIK, IKConstraints as L, MotionRelay as M,
+               Pose, Sampling, Scene, Timeline, Workflow, LiveLinkPlayback, _core)
+
+
+def _clock():
+    return time.perf_counter()
+
+
+def _end(run, state):
+    report = run['report']
+    report['elapsed_ms'] = round((_clock()-run['started'])*1000, 3)
+    report['paused'] = False
+    L._close(state)
+
+
+def _due(run):
+    now = _clock()
+    if now >= run['deadline']:
+        _end(run,'timeout')
+        return False
+    if now < run['next_due']:
+        return False
+    return True
+
+
+def _relay(path, session, first, last, fps, specs):
+    root, data = M._contract(path, session, first)
+    if (data['first'],data['last'],data['fps']) != (first,last,fps):
+        raise ValueError('Channel frame range and rate must match')
+    if (root/'source.json').exists() or any(next(root.glob(k+'-*.json'),None) for k in ('pose','ack')):
+        raise ValueError('Use a fresh channel. Never replay an existing pose')
+    by_name = {s['name']:s for s in specs}
+    for key in data['targets']:
+        name,_,field = key.rpartition('.')
+        if name not in by_name or field not in by_name[name]['args'] or isinstance(
+                by_name[name]['args'][field],str):
+            raise ValueError('External slots require an explicit initial vector in args')
+    return root, data, M._schema(M._sample(data['joints'],first))
+
+
+def _inputs(run,f):
+    if not run['link']:
+        return run['specs'],None
+    root,data,_ = run['link']
+    if M.info(root) != data or M._read(root/'source.json') != run['claim']:
+        raise ValueError('Channel contract changed')
+    if not data['targets']:
+        return run['specs'],None
+    if not M._file(root,'target',f).exists():
+        return None,None
+    target = M._get(root,data,'target',f)
+    if set(target['targets']) != set(data['targets']):
+        raise ValueError('Unexpected IK targets')
+    specs = copy.deepcopy(run['specs'])
+    names = {s['name']:s for s in specs}
+    for k,v in target['targets'].items():
+        name,_,field = k.rpartition('.')
+        names[name]['args'][field] = M._vec(v)
+    return specs,target
+
+
+def _finish_frame(run,f):
+    r = run['report']
+    r['accepted'] += 1
+    r['last_accepted'] = f
+    run['pending'] = None
+    if f == r['last_frame']:
+        if run.get('outside'):
+            r['outside'] = _verify_outside(run['outside'])
+            if not r['outside']['ok']:
+                _end(run,'partial')
+                return
+        _end(run,'completed')
+    else:
+        run['cursor'] += 1
+        r['state'] = 'advancing'
+
+
+def _outside(ds,first,last):
+    frames = [f for f in range(ds.data_viewer().get_animation_size()) if not first<=f<=last]
+    if not frames:
+        return []
+    result = [Sampling.capture(frames=frames,channels=['position','rotation','scale'])]
+    bv = ds.behaviour_viewer()
+    points = [str(bv.get_behaviour_owner(b)) for b in bv.get_behaviours('Point')]
+    if points:
+        result.append(Sampling.capture(points,frames=frames,space='global',channels=['position']))
+    return result
+
+
+def _verify_outside(samples):
+    peaks = {}
+    failures = set()
+    for sample in samples:
+        check = AnimationDiff.check(sample,position=.001,rotation=.001,scale=.00001,limit=8)
+        for k,v in check['metrics'].items():
+            peaks[k] = max(peaks.get(k,0),v['max'])
+        failures.update(check['frames_over'])
+    return dict(ok=not failures,frames=len(samples[0]['frames']),maximum=peaks,
+                examples=sorted(failures)[:8])
+
+
+def _solve(run,specs,f,preview):
+    ds,r = run['ds'],run['report']
+    if f in run['cache']:
+        return run['cache'].pop(f)
+    last = min(f+r['block_size']-1,r['last_frame'])
+    plans = []
+    for i in range(f,last+1):
+        if i>f and L._signature(ds,run['watch'],i) != run['baseline'][i]:
+            raise ValueError('Input changed before block solve')
+        rows = L._plans(specs,i)
+        if L._watch(rows,specs) != run['watch']:
+            raise ValueError('IK topology changed')
+        plans.extend(rows)
+    if _clock() >= run['deadline']:
+        raise TimeoutError('Deadline exceeded before commit')
+    result = L._run(ds,plans,not preview,False)
+    r['transactions'] += int(result['applied'])
+    if result['applied']:
+        r['last_written_block'] = [f,last]
+    if last==f or not result['within_tolerance']:
+        return result
+    for i in range(f,last+1):
+        run['baseline'][i] = L._signature(ds,run['watch'],i)
+        run['cache'][i] = dict(result,frames=[i],results=[v for v in result['results'] if v['frame']==i],
+                               applied=result['applied'] and i==f,block=[f,last])
+    return run['cache'].pop(f)
+
+
+def _confirm(run):
+    root,data,_ = run['link']
+    f, digest = run['pending']
+    if M._read(root/'source.json') != run['claim']:
+        raise ValueError('Lost channel ownership')
+    if not M._file(root,'ack',f).exists():
+        return
+    ack = M._receipt(root,data,f)
+    if digest != ack['pose'] or M.info(root) != data:
+        raise ValueError('Acknowledged a different pose')
+    item = M.receive(root,data['session'],f)
+    rows = M._sample(data['joints'],f)
+    if M._schema(rows) != item['schema']:
+        raise ValueError('Hierarchy changed before receipt')
+    values = {k:M.convert(v['position'],v['rotation'],peer=data['peer']) for k,v in rows.items()}
+    if max(M._compare(item['values'],values,data['peer']).values()) > .001:
+        raise ValueError('Source motion changed while waiting for receipt')
+    r = run['report']
+    r['max_ack_ms'] = max(r['max_ack_ms'],ack['elapsed_ms'])
+    _finish_frame(run,f)
+
+
+def _tick(run):
+    if run is not L._active or run['running']:
+        return
+    run['running'] = True
+    r = run['report']
+    try:
+        if not _due(run) or run['paused']:
+            return
+        view,ds = _core.view_scene(),_core.domain_scene()
+        if (view != run['view'] or ds != run['ds'] or Scene.current()['path'] != run['path']
+                or ds.data_viewer().get_animation_size() != run['size']):
+            _end(run,'scene_changed')
+            return
+        r['ticks'] += 1
+        busy = L._busy()
+        if Workflow.active() or LiveLinkPlayback.status()['active']:
+            raise RuntimeError('Competing workflow or preview')
+        preview = r['mode'] == 'preview'
+        if busy and not (preview and busy in ('dragging','playing')):
+            r['state'] = busy
+            return
+        if run['pending']:
+            r['state'] = 'awaiting_ack'
+            _confirm(run)
+            return
+        sequence = r['mode']=='sequence'
+        f = run['cursor'] if sequence else ds.get_current_frame()
+        if not r['first'] <= f <= r['last_frame']:
+            r['state'] = 'outside'
+            return
+        specs,target = _inputs(run,f)
+        if specs is None:
+            r['state'] = 'awaiting_target'
+            return
+        sig = L._signature(ds,run['watch'],f)
+        if sequence:
+            if run['seen'] and L._signature(ds,run['watch'],run['seen'][0]) != run['seen']:
+                raise ValueError('Previously solved frame changed or undone')
+            if sig != run['baseline'][f]:
+                raise ValueError('Input changed before frame '+str(f))
+            if run['link']:
+                root,data,schema = run['link']
+                if (M._file(root,'pose',f).exists() or M._file(root,'ack',f).exists()
+                        or M._schema(M._sample(data['joints'],f)) != schema):
+                    raise ValueError('Peer frame or hierarchy conflict')
+            if Timeline.set_frame(f)['frame'] != f:
+                raise RuntimeError('Timeline refused the frame')
+            if (run is not L._active or L._busy() or ds != _core.domain_scene()
+                    or _clock() >= run['deadline']):
+                raise RuntimeError('Scene or activity changed during seek')
+        elif sig == run['seen']:
+            r['state'] = 'watching'
+            return
+        elif not preview and run['undo'] and all(abs(a-b)<=1e-6 for a,b in zip(sig,run['undo'])):
+            run['paused'] = True
+            r['state'] = 'undo_or_revert'
+            return
+        started = _clock()
+        result = _solve(run,specs,f,preview)
+        if run is not L._active:
+            return
+        elapsed = (_clock()-started)*1000
+        r.update(last=result, last_ms=round(elapsed,3), max_ms=max(r['max_ms'],round(elapsed,3)))
+        r['evaluations'] += 1
+        r['writes'] += int(result['applied'])
+        if elapsed > 1000/r['fps']:
+            r['over_budget'] += 1
+        if busy:
+            r[busy+'_samples'] += 1
+        seen = L._signature(ds,run['watch'],f)
+        if not sequence and run['seen']:
+            previous = run['seen'][0]
+            if previous > f and previous-f > (r['last_frame']-r['first'])/2:
+                r['wraps'] += 1
+            else:
+                r['skipped'] += max(0,abs(f-previous)-1)
+        run.update(seen=seen,undo=sig if result['applied'] else None,
+                   next_due=started+1/r['fps'])
+        if not result['within_tolerance'] and not preview:
+            _end(run,result['status'])
+            return
+        r['state'] = 'watching'
+        if sequence:
+            if run['link']:
+                root,data,schema = run['link']
+                rows = M._sample(data['joints'],f)
+                if M._schema(rows) != schema:
+                    raise ValueError('Joint hierarchy changed')
+                pose = M._emit(root,data,f,rows,target)
+                run['pending'] = f,M._digest(pose)
+                r['state'] = 'awaiting_ack'
+            else:
+                _finish_frame(run,f)
+    except Exception as exc:
+        if run is L._active:
+            r['error'] = type(exc).__name__+': '+str(exc)[:350]
+            _end(run,'error')
+    finally:
+        if run is L._active:
+            run['running'] = False
+
+
+def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, reference=None,
+          channel=None, session=None, block_size=1, apply=False):
+    """Start read-only live preview, idle follow or an ordered keyed sequence with optional peer."""
+    if (mode not in ('preview','follow','sequence') or type(apply) is not bool
+            or apply != (mode!='preview')):
+        raise ValueError('Preview is read-only. Follow and sequence require apply=True')
+    if (type(fps) not in (int,float) or not 1<=fps<=60 or type(timeout) not in (int,float)
+            or not 1<=timeout<=3600 or (channel is None)!=(session is None)
+            or channel is not None and mode!='sequence'):
+        raise ValueError('Use 1..60 fps, 1..3600 seconds and a sequence channel/session pair')
+    Timeline._range(first,last)
+    if last-first >= 10000:
+        raise ValueError('Split into at most 10000 frames per sequence')
+    if (type(block_size) is not int or not 1<=block_size<=64 or
+            block_size>1 and (mode!='sequence' or channel is not None)):
+        raise ValueError('Blocks of 2..64 frames are only for local sequences')
+    FootIK._guard()
+    if Workflow.active() or LiveLinkPlayback.status()['active']:
+        raise RuntimeError('Finish the active workflow or preview first')
+    ds = _core.domain_scene()
+    Pose._frame(last,ds)
+    ref = first if reference is None else Pose._frame(reference,ds)
+    specs = L._prepare(constraints,ref)
+    plans = L._plans(specs,first)
+    watch = L._watch(plans,specs)
+    if apply:
+        Actions._ik_unique_frames(ds.behaviour_viewer(),[])
+        for plan in plans:
+            if not plan['result']['within_tolerance']:
+                raise ValueError('Unmet initial IK')
+            ids = plan['ctx']._validate_tracks(plan['drivers'],False)
+            layout = L._layout(ds)
+            if any(not set(range(first,last+1)) <= layout[str(i)] for i in ids):
+                raise ValueError('Bake the driven tracks first')
+    baseline = ({f:L._signature(ds,watch,f) for f in range(first,last+1)}
+                if mode=='sequence' else {})
+    outside = _outside(ds,first,last) if mode=='sequence' else []
+    link = _relay(channel,session,first,last,fps,specs) if channel is not None else None
+    claim = None
+    if link:
+        claim = dict(session=session, nonce=uuid.uuid4().hex)
+        M._publish(link[0]/'source.json',claim)
+    started = _clock()
+    interval = max(8,min(25,int(500/fps)))
+    report = dict(active=True,state='armed',mode=mode,first=first,last_frame=last,reference=ref,
+                  fps=fps,interval_ms=interval,insert_keys=False,timeout=timeout,
+                  session=session, names=[s['name'] for s in specs],ticks=0,evaluations=0,
+                  writes=0,accepted=0,last_accepted=None,over_budget=0,skipped=0,wraps=0,last=None,
+                  transactions=0,block_size=block_size,last_written_block=None,outside=None,
+                  dragging_samples=0,playing_samples=0,max_ms=0.,max_ack_ms=0.)
+    return L._arm(dict(tick=_tick,report=report,ds=ds,view=_core.view_scene(),specs=specs,
+                       watch=watch,seen=None,undo=None,subscriptions=[],pending=None,
+                       running=False,paused=False,path=Scene.current()['path'],cursor=first,
+                       baseline=baseline,cache={},outside=outside,claim=claim,
+                       size=ds.data_viewer().get_animation_size(),
+                       started=started,next_due=started,deadline=started+timeout,link=link),interval)
+
+
+def _owned():
+    if L._active is None or L._active.get('tick') is not _tick:
+        raise RuntimeError('No active LiveIK session')
+    return L._active
+
+
+def status():
+    """Return the shared IK timer state, last measured residuals and deadline statistics."""
+    return L.status()
+
+
+def update(targets, *, apply=False):
+    """Preview or replace named world targets in a live preview/follow session without rearming."""
+    run = _owned()
+    r = run['report']
+    if (type(apply) is not bool or r['mode']=='sequence' or L._busy()
+            or run['running'] or _core.view_scene()!=run['view'] or _clock()>=run['deadline']):
+        raise RuntimeError('Use an idle live preview or follow session')
+    if not isinstance(targets,dict) or not targets:
+        raise ValueError('Supply name.target, name.guide or name.direction vectors')
+    f = Timeline.current_frame()
+    if not r['first'] <= f <= r['last_frame']:
+        raise ValueError('Current frame outside live range')
+    specs = copy.deepcopy(run['specs'])
+    names = {s['name']:s for s in specs}
+    for name,point in targets.items():
+        key,_,field = name.rpartition('.')
+        if (key not in names or field not in ('target','guide','direction')
+                or field not in names[key]['args'] or isinstance(names[key]['args'][field],str)):
+            raise ValueError('Only explicit vector goals can be updated')
+        names[key]['args'][field] = M._vec(point)
+    plans = L._plans(specs,f)
+    result = L._run(run['ds'],plans,False,False)
+    if apply and result['within_tolerance']:
+        run.update(specs=specs,seen=None,undo=None)
+        result['status'] = 'queued'
+    return result
+
+
+def pause():
+    """Suspend this live session without resetting its timeout."""
+    _owned()
+    return L.pause()
+
+
+def resume():
+    """Resume on the original idle page without skipping pending frames or acknowledgments."""
+    run = _owned()
+    if not run['paused'] or L._busy() or _core.view_scene()!=run['view'] or _clock()>=run['deadline']:
+        raise RuntimeError('Expected an idle, paused and unexpired live session')
+    run.update(paused=False,undo=None)
+    if run['report']['mode']!='sequence':
+        run['seen'] = None
+    run['report']['state'] = 'armed'
+    return status()
+
+
+def stop():
+    """Remove the LiveIK timer and subscriptions. Leave already applied animation intact."""
+    if L._active is not None:
+        _end(_owned(),'stopped')
+    return status()

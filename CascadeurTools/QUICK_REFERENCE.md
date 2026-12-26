@@ -527,3 +527,22 @@
 - `Recovery.open_checkout(path, token)` — Open a verified checkout in a new tab. Keep previous tabs and wait for host idle.
 - `Recovery.restore(path, token, *, apply=False)` — Audit checkout motion first, optionally restore observable workspace. Confirm separately.
 - `Recovery.validate(stages)` — Validate all scene-local workflow stages and their independent final observations offline.
+
+## LiveIK
+
+- `LiveIK.pause()` — Suspend this live session without resetting its timeout.
+- `LiveIK.resume()` — Resume on the original idle page without skipping pending frames or acknowledgments.
+- `LiveIK.start(constraints, first, last, *, mode='preview', fps=30, timeout=60, reference=None, channel=None, session=None, block_size=1, apply=False)` — Start read-only live preview, idle follow or an ordered keyed sequence with optional peer.
+- `LiveIK.status()` — Return the shared IK timer state, last measured residuals and deadline statistics.
+- `LiveIK.stop()` — Remove the LiveIK timer and subscriptions. Leave already applied animation intact.
+- `LiveIK.update(targets, *, apply=False)` — Preview or replace named world targets in a live preview/follow session without rearming.
+
+## MotionRelay
+
+- `MotionRelay.acknowledge(path, session, frame, digest, observed)` — Check peer readback in peer axes. Only publish a receipt within .01 units and .01 degrees.
+- `MotionRelay.convert(position, rotation=None, *, peer, inverse=False)` — Convert global XYZ and optional WXYZ from Cascadeur to the peer basis or back.
+- `MotionRelay.create(path, peer, joints, *, targets=None, fps=30, first=0, last=0)` — Create a fresh local channel with joint names and optional name.field target slots.
+- `MotionRelay.info(path)` — Read the channel contract. Session IDs must match on both sides.
+- `MotionRelay.receive(path, session, frame)` — Read one solved global pose in peer coordinates, or report pending.
+- `MotionRelay.report(path, session)` — Verify sequential receipts on disk, with worst peer error and turnaround.
+- `MotionRelay.submit(path, session, frame, targets)` — Peer submits one ordered set of world positions, expressed in peer coordinates.

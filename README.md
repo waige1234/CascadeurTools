@@ -217,6 +217,21 @@ print(ct.Checkpoint.create(root))
 
 [检查点与恢复](CascadeurTools/Recovery.md)包含可运行的阶段计划和跨进程示例。任务中断后先查 `Checkpoint.status`。若写入未完成，从最近验收通过的版本提取新副本，保留原页检查。外部客户端 `Bridge.run_recovery` 可限制请求数和调度时间。
 
+### 连续 IK 及本机跨软件协作
+
+[LiveIK 与 MotionRelay](CascadeurTools/LiveIK.md)支持预览、同帧更新目标和顺序求解。下面只读预览 Cascy 副本第 0 帧，约束会在 10 秒后自行停止。
+
+```python
+import CascadeurTools as ct
+
+hand = dict(name="hand", kind="chain",
+            args=dict(points=["arm_Box_l", "forearm_Box_l"], target=[25, 104, 0]))
+print(ct.LiveIK.start(hand, 0, 0, timeout=10))
+# 在后续请求中查看 ct.LiveIK.status()，提前结束用 ct.LiveIK.stop()
+```
+
+需要逐帧写入时先准备已打键的副本，使用 sequence 和显式 apply。可让 UE Control Rig 或 Blender 后台骨架发送目标，再读取实际求值姿势进行确认。该模式按完成速度推进，原生播放时只做预览。
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -251,7 +266,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **32 个可查询模块、427 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **34 个可查询模块、440 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -266,6 +281,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
+| [LiveIK](CascadeurTools/QUICK_REFERENCE.md#liveik) | 6 | 播放与拖动只读预览、同帧目标更新、按顺序求解、超时停止和读回统计 | `start`、`update`、`status`、`pause`、`resume`、`stop` |
+| [MotionRelay](CascadeurTools/QUICK_REFERENCE.md#motionrelay) | 7 | 本机目标与姿势交换、UE 和 Blender 坐标转换、逐帧验收及误差报告 | `create`、`submit`、`receive`、`acknowledge`、`report` |
 | [Checkpoint](CascadeurTools/QUICK_REFERENCE.md#checkpoint) | 5 | 场景与工具状态快照、离线查询、事件历史、完整性校验 | `create`、`status`、`inspect`、`history`、`verify` |
 | [Recovery](CascadeurTools/QUICK_REFERENCE.md#recovery) | 7 | 分阶段写入与独立验收、暂停与续作、提取历史版本、重开工作副本 | `validate`、`advance`、`control`、`checkout`、`open_checkout`、`restore`、`audit` |
 | [Retarget](CascadeurTools/QUICK_REFERENCE.md#retarget) | 9 | 骨对匹配、路径映射、角色比例、根运动模式、跨场景迁移和逐帧验证 | `bone_map`、`transfer`、`transfer_from_tab`、`verify` |
