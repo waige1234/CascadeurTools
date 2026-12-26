@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+双足锁定先读 [Contact.md](CascadeurTools/Contact.md)。站姿标定后复用同一 profile、支撑面和求解锚点。先检查接触区间和预览，写入仅限授权副本，独立复测漂移、穿透与区间外姿势。
+
 检查动画与精简曲线时先读 [Quality.md](CascadeurTools/Quality.md)。在授权副本预览 CurveOptimization，写后独立检查实际结果，partial 时先核实已有写入。
 
 需要传参或按实际效果停止时优先用 [Workflow](CascadeurTools/Workflow.md)，多骨骼多帧读取用 Sampling，验收用 AnimationDiff。只返回所需字段。复采子集只证明该子集。工作流等待时按 job_id 在后续请求调用 Workflow.advance，禁止重发或并发改场景。

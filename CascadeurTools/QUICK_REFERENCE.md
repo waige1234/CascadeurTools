@@ -471,3 +471,16 @@
 - `CurveOptimization.reduce_keys(layer_ids, first, last, *, position=0.1, rotation=1.0, scale=0.001, protected=None, max_gap=None, scalar=0.0, apply=False)` — Preview or reduce baked tracks together. Verify actual whole-clip joints, points and key layout.
 - `CurveOptimization.simplify(sample, *, position=0.1, rotation=1.0, scale=0.001, protected=None, max_gap=None)` — Plan shared keys by iterative worst-error splitting. Linear vectors and shortest-arc SLERP.
 - `CurveOptimization.smooth(sample, *, strength=0.5, passes=1, protected=None, position=0.1, rotation=1.0, scale=0.001)` — Filter contiguous position, rotation and scale samples, capping total deviation from input.
+
+## Contact
+
+- `Contact.detect(model, first, last, *, ground=None, height=0.5, speed=0.5, release=1.5, minimum=2)` — Return calibrated contact intervals. Speed is relative scene units per data frame.
+- `Contact.measure(model, first, last, segments, *, ground=None, limit=10)` — Measure platform-relative slip, contact offset, normal gap and deepest penetration.
+- `Contact.platform(reference, first, last, *, offset=(0, 0, 0), normal=(0, 1, 0), forward=(0, 0, 1))` — Read animated world transforms of a rigid platform. Offset is in unscaled local units.
+- `Contact.profile(reference=0, *, rig=None, mapping=None, floor=0.0)` — Resolve one biped and measure point heights at a trusted level standing frame.
+- `Contact.surface(origin=(0, 0, 0), normal=(0, 1, 0), forward=(0, 0, 1))` — Build a rigid right-handed support frame from a world origin, upward normal and heading.
+
+## FootIK
+
+- `FootIK.solve(model, first, last, segments=None, *, ground=None, detection=None, blend=0, pelvis_limit=10.0, reserve=0.0, tolerance=0.05, passes=5, insert_keys=False, apply=False, details=False)` — Preview or apply a biped contact solve, then remeasure original anchors, reach and neighbours.
+- `FootIK.two_leg(legs, *, pelvis_limit=10.0, reserve=0.0)` — Solve one or two hip/knee/ankle/pole/target rows with one bounded vertical shift.

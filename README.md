@@ -162,6 +162,21 @@ if last >= 2:
 
 评分只描述已检查项目。减键计划按采样值估算。使用 `denoise` 和 `reduce_keys` 必须在副本上先预览，明确传入 `apply=True` 才会写入。收到 `partial` 时停止并检查现场，修改可能已生效。
 
+### 检查脚滑并预览锁脚
+
+在有 0–10 帧数据的双足人物副本上，先确认第 0 帧双脚在水平面站稳，驱动轨道逐帧有键。以下操作只读。移动平台、坡面、台阶、脚跟到脚尖的滚动和骨盆高度控制见[接触与足部 IK](CascadeurTools/Contact.md)。
+
+```python
+import CascadeurTools as ct
+
+model = ct.Contact.profile(reference=0)
+segments = ct.Contact.detect(model, 0, 10)
+print(segments)
+if segments:
+    preview = ct.FootIK.solve(model, 0, 10, segments)
+    print(preview["status"], preview.get("before"), preview.get("predicted"))
+```
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -196,7 +211,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **26 个可查询模块、389 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **28 个可查询模块、396 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -221,6 +236,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AnimationDiff](CascadeurTools/QUICK_REFERENCE.md#animationdiff) | 2 | 位姿偏差、峰值、均方根、异常帧和对象定位 | `compare`、`check` |
 | [AnimationQuality](CascadeurTools/QUICK_REFERENCE.md#animationquality) | 5 | 运动、旋转、骨长、循环、支撑、滑移检查与评分对比 | `scan`、`analyze`、`support`、`compare` |
 | [CurveOptimization](CascadeurTools/QUICK_REFERENCE.md#curveoptimization) | 4 | 限幅降噪、四元数插值、多轨减键、保护帧和全片复核 | `smooth`、`simplify`、`denoise`、`reduce_keys` |
+| [Contact](CascadeurTools/QUICK_REFERENCE.md#contact) | 5 | 双足标定、接触阶段识别、支撑面和相对滑移测量 | `profile`、`surface`、`platform`、`detect`、`measure` |
+| [FootIK](CascadeurTools/QUICK_REFERENCE.md#footik) | 2 | 多帧锁脚、滚动过渡、双腿可达性与骨盆升降 | `two_leg`、`solve` |
 | [Viewport](CascadeurTools/QUICK_REFERENCE.md#viewport) | 9 | 视口布局、显示组件、相机跟踪、朝向、单帧渲染和状态检查 | `layout`、`display`、`orient`、`render` |
 | [Menu](CascadeurTools/QUICK_REFERENCE.md#menu) | 9 | 菜单搜索、运行条件、参数映射、专用派发和危险操作限制 | `describe`、`routes`、`perform` |
 | [Actions](CascadeurTools/QUICK_REFERENCE.md#actions) | 59 | 工具栏、动作生成、轨迹、优先帧、批量改名、网格、媒体及服务操作 | `motion_tracks`、`motion_generation`、`trajectory_axis` |
