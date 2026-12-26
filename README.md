@@ -219,7 +219,9 @@ print(ct.Checkpoint.create(root))
 
 ### 连续 IK 及本机跨软件协作
 
-需要在同一事务里按节拍写入已打键动画时，先读 [FastIK 与已有蒙皮角色](CascadeurTools/FastIK.md)。用 `ct.FastIK.stream(move, 1, 31)` 检查 31 帧的约束与轨道，确认使用临时副本后才加 `apply=True`。主界面会等待本次编辑结束。跨进程接收采用 Windows 本机共享内存，UE 端需要可选的编辑器插件。原生拖动仍用 LiveIK，按住时只读，松开并空闲后跟随写回。
+需要连续查看动作、沿现有手部路径拖动并录制时，参见 [InteractiveIK 使用说明](CascadeurTools/InteractiveIK.md)。在已有 1–32 帧的可见临时副本中，`ct.InteractiveIK.start(1,32,cycles=5)` 会按序显示 160 帧，后续调用 `ct.InteractiveIK.status()` 查看收到的换帧通知。UE 5.8 临时关卡已验证 160 帧蒙皮与深度图同步。实时录制和最终写回分开进行，重负载时仍可能漏采。
+
+需要在同一事务里按节拍写入已打键动画时，先读 [FastIK 与已有蒙皮角色](CascadeurTools/FastIK.md)。用 `ct.FastIK.stream(move, 1, 31)` 检查 31 帧的约束与轨道，确认使用临时副本后才加 `apply=True`。主界面会等待本次编辑结束。跨进程接收采用 Windows 本机共享内存，UE 端需要可选的编辑器插件。原生拖动仍用 LiveIK，按住时只读，松开后检查操纵器状态再写回。
 
 [LiveIK 与 MotionRelay](CascadeurTools/LiveIK.md)支持预览、同帧更新目标和顺序求解。下面只读预览 Cascy 副本第 0 帧，约束会在 10 秒后自行停止。
 
@@ -268,7 +270,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **35 个可查询模块、442 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、450 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -283,6 +285,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
+| [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 8 | 已求解姿势循环、水平拖动录制、分离写回、UE 关卡深度渲染验收 | `start`、`record`、`commit`、`level_channel` |
 | [FastIK](CascadeurTools/QUICK_REFERENCE.md#fastik) | 2 | 短事务逐帧写入，已有蒙皮角色的本机双向交换及确认计时 | `channel`、`stream` |
 | [LiveIK](CascadeurTools/QUICK_REFERENCE.md#liveik) | 6 | 播放与拖动只读预览、同帧目标更新、按顺序求解、超时停止和读回统计 | `start`、`update`、`status`、`pause`、`resume`、`stop` |
 | [MotionRelay](CascadeurTools/QUICK_REFERENCE.md#motionrelay) | 7 | 本机目标与姿势交换、UE 和 Blender 坐标转换、逐帧验收及误差报告 | `create`、`submit`、`receive`、`acknowledge`、`report` |

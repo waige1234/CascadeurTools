@@ -65,6 +65,33 @@ def physics():
     return value
 
 
+def _ik_ui():
+    """Check the visible dialog and physics tool in one walk per QML window."""
+    from PySide6.QtQuick import QQuickWindow
+    from PySide6.QtGui import QGuiApplication
+    from shiboken6 import isValid
+    if QGuiApplication.modalWindow() is not None:
+        return True,True
+    items = []
+    stack = [w.contentItem() for w in QGuiApplication.allWindows()
+             if isinstance(w,QQuickWindow) and w.isVisible()]
+    while stack:
+        item = stack.pop()
+        if isValid(item) and item.isVisible():
+            kind = item.metaObject().className().split('_QML')[0]
+            if kind=='ButtonsDialog':
+                return True,True
+            if kind=='AutoPhysics':
+                items.append(item)
+            stack.extend(item.childItems())
+    if len(items)!=1:
+        raise _core.CapabilityError('Expected one visible physics tool')
+    enabled = _eval('toolManager.isAutoPhysicsEnabled',items[0])
+    if type(enabled)!=bool:
+        raise _core.CapabilityError('Invalid AutoPhysics state')
+    return False,enabled
+
+
 def interpolate():
     _component('AutoInterpolation', 'toolManager.editableAnimation()')
 

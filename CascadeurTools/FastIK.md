@@ -81,7 +81,7 @@ print(ct.FastIK.stream(hand, 1, 31, channel=folder, session=data["session"], app
 
 ## 交互拖动
 
-LiveIK 的 preview 和 follow 都能在原生操纵器拖动期间只读求解。follow 在松开后等待宿主空闲，再按最新输入写当前帧。快速再次按下会废弃前一次的空闲通知。先选择合适目标，固定目标会把拖动的点带回目标位置。不要在拖动时同时发起 FastIK。可用 [临时副本测试探针](tests/live_fast.py) 复测，坐标必须按实际可见操纵轴重新确认。
+LiveIK 的 preview 和 follow 都能在原生操纵器拖动期间只读求解。follow 检测到松开后等待约 35 毫秒，检查宿主并按最新输入写当前帧。原生操纵器拒绝进入编辑时退回等待空闲。参见[连续预览与新计时](InteractiveIK.md)。快速再次按下会废弃前一次的空闲通知。先选择合适目标，固定目标会把拖动的点带回目标位置。不要在拖动时同时发起 FastIK。可用 [临时副本测试探针](tests/live_fast.py) 复测，坐标必须按实际可见操纵轴重新确认。
 
 ## 实测范围
 

@@ -104,6 +104,10 @@ def _verify_outside(samples):
                 examples=sorted(failures)[:8])
 
 
+def _same_input(a,b):
+    return len(a)==len(b) and a[:1]==b[:1] and all(abs(x-y)<=.0001 for x,y in zip(a[1:],b[1:]))
+
+
 def _solve(run,specs,f,preview):
     ds,r = run['ds'],run['report']
     if f in run['cache']:
@@ -111,7 +115,7 @@ def _solve(run,specs,f,preview):
     last = min(f+r['block_size']-1,r['last_frame'])
     plans = []
     for i in range(f,last+1):
-        if i>f and L._signature(ds,run['watch'],i) != run['baseline'][i]:
+        if i>f and not _same_input(L._signature(ds,run['watch'],i),run['baseline'][i]):
             raise ValueError('Input changed before block solve')
         rows = L._plans(specs,i)
         if L._watch(rows,specs) != run['watch']:
@@ -160,11 +164,17 @@ def _wait_release(run,busy):
     if busy=='dragging':
         run['drag_preview'] = True
         run.pop('release',None)
+        run.pop('released_at',None)
     elif run.get('drag_preview'):
         if 'release' not in run:
             import events
             ticket = run['release'] = [False]
-            events.scene_idle_manager.execute_when_idle(lambda:ticket.__setitem__(0,True))
+            def idle():
+                ticket[0] = True
+                if run is L._active and run.get('release') is ticket:
+                    run['next_due'] = 0
+                    _tick(run)
+            events.scene_idle_manager.execute_when_idle(idle)
         if not run['release'][0]:
             run['report']['state'] = 'waiting_for_idle'
             return True
@@ -180,6 +190,9 @@ def _tick(run):
     run['running'] = True
     r = run['report']
     try:
+        if run.get('drag_preview') and 'release' not in run and not run['paused']:
+            if not L._busy():
+                run['next_due'] = 0
         if not _due(run) or run['paused']:
             return
         view,ds = _core.view_scene(),_core.domain_scene()
@@ -191,11 +204,25 @@ def _tick(run):
         busy = L._busy()
         if Workflow.active() or LiveLinkPlayback.status()['active']:
             raise RuntimeError('Competing workflow or preview')
+        if busy and busy!='dragging' and r['mode']=='follow':
+            r['state'] = busy
+            return
         # The native manipulator owns the edit until mouse release. Give follow
         # sessions live residuals as well, then force an idle evaluation.
         drag_preview = r['mode']=='follow' and busy=='dragging'
         preview = r['mode'] == 'preview' or drag_preview
-        if _wait_release(run,busy):
+        # Let the manipulator finish the release event and one UI refresh.
+        if r['mode']=='follow' and not busy and run.get('drag_preview') and 'release' not in run:
+            detected = run.setdefault('released_at',_clock())
+            if _clock()-detected < .035:
+                r['state'] = 'releasing'
+                return
+        released = (r['mode']=='follow' and not busy and run.get('drag_preview')
+                    and 'release' not in run)
+        if released:
+            run.pop('drag_preview')
+            run['seen'] = None
+        elif _wait_release(run,busy):
             return
         if busy and not (preview and busy in ('dragging','playing')):
             r['state'] = busy
@@ -217,7 +244,7 @@ def _tick(run):
         if sequence:
             if run['seen'] and L._signature(ds,run['watch'],run['seen'][0]) != run['seen']:
                 raise ValueError('Previously solved frame changed or undone')
-            if sig != run['baseline'][f]:
+            if sig != run['baseline'][f] and (r['block_size']==1 or not _same_input(sig,run['baseline'][f])):
                 raise ValueError('Input changed before frame '+str(f))
             if run['link']:
                 root,data,schema = run['link']
@@ -237,13 +264,27 @@ def _tick(run):
             r['state'] = 'undo_or_revert'
             return
         started = _clock()
-        result = _solve(run,specs,f,preview)
+        try:
+            result = _solve(run,specs,f,preview)
+        except _core.EditOccupied:
+            if not released:
+                raise
+            run['drag_preview'] = True
+            r['refused_before_write'] = r.get('refused_before_write',0)+1
+            _wait_release(run,None)
+            return
         if run is not L._active:
             return
         elapsed = (_clock()-started)*1000
         r.update(last=result, last_ms=round(elapsed,3), max_ms=max(r['max_ms'],round(elapsed,3)))
         r['evaluations'] += 1
         r['writes'] += int(result['applied'])
+        if not preview and 'released_at' in run:
+            released = run.pop('released_at')
+            r.update(detected_to_start_ms=(started-released)*1000,
+                     detected_to_readback_ms=(_clock()-released)*1000)
+        if result['applied']:
+            r['last_write_clock'] = _clock()
         if elapsed > 1000/r['fps']:
             r['over_budget'] += 1
         if busy:
@@ -255,8 +296,17 @@ def _tick(run):
                 r['wraps'] += 1
             else:
                 r['skipped'] += max(0,abs(f-previous)-1)
-        run.update(seen=seen,undo=sig if result['applied'] else None,
-                   next_due=started+1/r['fps'])
+        due = started+1/r['fps']
+        if sequence and r['block_size']>1:
+            # One group consumes a single transaction. Pace subsequent seeks
+            # from its absolute start, without skipping any evaluated frames.
+            origin = run.setdefault('origin',started)
+            due = origin+(f-r['first']+1)/r['fps']
+            if _clock()>due:
+                r['late_frames'] = r.get('late_frames',0)+1
+            if result['applied']:
+                r['last_commit_ms'] = round(elapsed,3)
+        run.update(seen=seen,undo=sig if result['applied'] else None,next_due=due)
         if not result['within_tolerance'] and not preview:
             _end(run,result['status'])
             return
@@ -324,19 +374,26 @@ def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, refer
         claim = dict(session=session, nonce=uuid.uuid4().hex)
         M._publish(link[0]/'source.json',claim)
     started = _clock()
-    interval = max(8,min(25,int(500/fps)))
+    interval = 5 if mode=='follow' else max(8,min(25,int(500/fps)))
+    if block_size>1:
+        interval = 4
     report = dict(active=True,state='armed',mode=mode,first=first,last_frame=last,reference=ref,
                   fps=fps,interval_ms=interval,insert_keys=False,timeout=timeout,
                   session=session, names=[s['name'] for s in specs],ticks=0,evaluations=0,
                   writes=0,accepted=0,last_accepted=None,over_budget=0,skipped=0,wraps=0,last=None,
                   transactions=0,block_size=block_size,last_written_block=None,outside=None,
                   dragging_samples=0,playing_samples=0,max_ms=0.,max_ack_ms=0.)
-    return L._arm(dict(tick=_tick,report=report,ds=ds,view=_core.view_scene(),specs=specs,
+    run = dict(tick=_tick,report=report,ds=ds,view=_core.view_scene(),specs=specs,
                        watch=watch,seen=None,undo=None,subscriptions=[],pending=None,
                        running=False,paused=False,path=Scene.current()['path'],cursor=first,
                        baseline=baseline,cache={},outside=outside,claim=claim,
                        size=ds.data_viewer().get_animation_size(),
-                       started=started,next_due=started,deadline=started+timeout,link=link),interval)
+                       started=started,next_due=started,deadline=started+timeout,link=link)
+    L._arm(run,interval)
+    if block_size>1 or mode=='follow':
+        from PySide6.QtCore import Qt
+        run['timer'].setTimerType(Qt.TimerType.PreciseTimer)
+    return status()
 
 
 def _owned():
@@ -390,6 +447,8 @@ def resume():
     if not run['paused'] or L._busy() or _core.view_scene()!=run['view'] or _clock()>=run['deadline']:
         raise RuntimeError('Expected an idle, paused and unexpired live session')
     run.update(paused=False,undo=None)
+    if 'origin' in run:
+        run['origin'] = _clock()-run['report']['accepted']/run['report']['fps']
     if run['report']['mode']!='sequence':
         run['seen'] = None
     run['report']['state'] = 'armed'

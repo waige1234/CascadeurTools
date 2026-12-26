@@ -551,3 +551,14 @@
 
 - `FastIK.channel(path, peer, joints, first, last, *, reference=0, fps=30, targets=None, mesh=None)` — Prepare a fresh Windows local skin stream with a matched reference pose.
 - `FastIK.stream(constraints, first, last, *, fps=30, reference=None, channel=None, session=None, apply=False)` — Write, evaluate and read keyed poses on a paced clock in one blocking edit. Opt in to apply.
+
+## InteractiveIK
+
+- `InteractiveIK.commit(token, first, *, interpolate=False, apply=False)` — Re-solve a finished take on existing destination keys. Preview unless explicitly applied.
+- `InteractiveIK.discard(token)` — Release the recorded target samples without writing keys.
+- `InteractiveIK.level_channel(path, joints, first, last, *, cycles=1, fps=30)` — Prepare a single-use Windows UE level channel for an ordered display loop.
+- `InteractiveIK.pending()` — Return the in-memory take token, state and sample count, or None.
+- `InteractiveIK.record(points, first, last, *, fps=30, limit=900, timeout=120)` — Sample a continuous chain target along an existing tip path during one Alt+left drag.
+- `InteractiveIK.start(first, last, *, cycles=1, fps=30, scrub=False, timeout=120, channel=None, session=None)` — Display existing evaluated frames in order or scrub via Alt+left drag. No key writes.
+- `InteractiveIK.status()` — Inspect the shared timer and the number of seeks followed by a Qt swap notification.
+- `InteractiveIK.stop()` — End only this display session, leaving the playhead at the last inspected pose.

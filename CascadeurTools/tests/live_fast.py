@@ -39,6 +39,7 @@ def run(offset=0.,tag=None,*,incoming=None):
 def drag(x,y,dx,dy,*,moves=40,interval=40,mode='preview',confirm=False):
     """Press a manually checked viewport handle on a disposable frame and release after N ticks."""
     from PySide6.QtCore import QPoint,Qt,QTimer
+    import time
     from PySide6.QtTest import QTest
     from .. import _host, LiveIK, Timeline, Scene
     h.guard()
@@ -77,12 +78,15 @@ def drag(x,y,dx,dy,*,moves=40,interval=40,mode='preview',confirm=False):
             elif held:
                 held = False
                 state['held_writes'] = LiveIK.status()['writes']
+                state['release_clock'] = time.perf_counter()
                 QTest.mouseRelease(window,left,none,point,1)
                 state['released'] = pos()
             elif n>=moves+6 and (mode=='preview' or LiveIK.status()['writes'] or n>=moves+100):
                 state['finished'] = True
                 state['before_stop'] = LiveIK.status()['state']
             state['moves'] += 1
+            if 'release_clock' in state and LiveIK.status()['writes'] and 'observed_ms' not in state:
+                state['observed_ms'] = (time.perf_counter()-state['release_clock'])*1000
         except Exception as exc:
             state['error'] = str(exc)
             state['finished'] = True
@@ -97,6 +101,8 @@ def drag(x,y,dx,dy,*,moves=40,interval=40,mode='preview',confirm=False):
                 s.pop('drag_timer',None)
                 r = LiveIK.status()
                 state.update({k:r.get(k) for k in ['state','evaluations','writes','dragging_samples','max_ms']})
+                if state.get('held_writes')==0 and r.get('writes')==1 and r.get('last_write_clock'):
+                    state['release_to_write_ms'] = (r['last_write_clock']-state['release_clock'])*1000
                 if r.get('error'):
                     state['ik_error'] = r['error']
                 h.record('drag',state)

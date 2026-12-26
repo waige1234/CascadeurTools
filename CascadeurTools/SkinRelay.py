@@ -14,7 +14,7 @@ def _contract(path,session):
     bind = M._read(root/'bind.json')
     if (bind['session']!=session or data['session']!=session or
             data['peer'] not in ('blender','unreal') or set(M._names(data['joints']))!=set(bind['rows'])
-            or not 1<=data['last']-data['first']+1<=120):
+            or not 1<=data['last']-data['first']+1<=(3600 if bind.get('level') else 120)):
         raise ValueError('Wrong session, joint list or stream length')
     if data['targets']:
         M._names(data['targets'])
@@ -124,7 +124,8 @@ def _serve(root,data,bind,rig,timeout,targets):
                         or not all(math.isfinite(x) for p in skin for x in p)
                         or _read(buf,0)!=i or _read(buf,8)):
                     raise RuntimeError('Rejected pose or expired frame: '+str(err))
-                samples.append(dict(frame=data['first']+i-1,skin_step_cm=delta,**err,
+                rendered = rig.render() if bind.get('level') else {}
+                samples.append(dict(frame=data['first']+i-1,skin_step_cm=delta,**err,**rendered,
                                     processing_ms=(time.perf_counter()-start)*1000))
                 _put(buf,4,i)
         except BaseException:
@@ -141,11 +142,11 @@ def _multiply(q,r):
 
 class _Unreal:
     cm = 1.
-    def __init__(self,mesh,rows,stride):
+    def __init__(self,mesh,rows,stride,preview=None):
         import unreal as u
         self.u = u
         self.space = u.BoneSpaces.COMPONENT_SPACE
-        self.preview = p = u.CTSkinLibrary.preview_mesh(mesh)
+        self.preview = p = preview if preview is not None else u.CTSkinLibrary.preview_mesh(mesh)
         if not p:
             raise ValueError('Could not prepare transient poseable mesh')
         self.names = [str(p.get_bone_name(i)) for i in range(p.get_num_bones())]
@@ -154,6 +155,12 @@ class _Unreal:
         self.stride = stride
         self.base = self.skin()
         self.vertices = len(self.base)
+
+    def render(self):
+        values = list(self.u.CTSkinLibrary.render_level_preview(self.preview))
+        if len(values)!=2 or not 0<values[0]<192*192:
+            raise RuntimeError('Missing isolated UE level depth pixels: '+str(values))
+        return dict(pixels=values[0],depth_crc=values[1])
 
     def skin(self):
         points = self.u.CTSkinLibrary.sample_skin(self.preview,self.stride)
@@ -302,6 +309,8 @@ def receive(path,session,mesh,*,armature=None,targets=None,stride=128,timeout=60
             or type(timeout) not in (int,float) or not 1<=timeout<=300):
         raise ValueError('Confirm a temporary receiver, timeout 1..300 and stride 1..4096')
     root,data,bind = _contract(path,session)
+    if bind.get('level'):
+        raise ValueError('Use receive_level for a rendered stream')
     if (targets is not None and not callable(targets)) or bool(data['targets'])!=(targets is not None):
         raise ValueError('Provide a target callback only for bidirectional streams')
     rows = _rows(data,bind)
@@ -317,5 +326,35 @@ def receive(path,session,mesh,*,armature=None,targets=None,stride=128,timeout=60
     finally:
         if isinstance(rig,_Blender):
             rig.restore()
+    M._publish(root/'result.json',dict(session=session,**result))
+    return result
+
+def receive_level(path,session,mesh,world,*,stride=96,timeout=60,confirm=False):
+    """Render each pose in a disposable editor level. Blocks until complete or aborted."""
+    if (confirm is not True or type(stride)!=int or not 1<=stride<=4096
+            or type(timeout) not in (int,float) or not 1<=timeout<=300):
+        raise ValueError('Confirm a disposable editor world and bounded settings')
+    root,data,bind = _contract(path,session)
+    if data['peer']!='unreal' or not bind.get('level') or data['targets']:
+        raise ValueError('Expected a one-way rendered stream')
+    import unreal as u
+    lib = u.CTSkinLibrary
+    if not world or world!=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world():
+        raise ValueError('Expected the current disposable editor level')
+    preview = lib.begin_level_preview(world,mesh)
+    if not preview:
+        raise RuntimeError('Could not register a transient component in a rendering editor world')
+    try:
+        rig = _Unreal(mesh,_rows(data,bind),stride,preview)
+        rig.previous = rig.base
+        rig.render()
+        result = _serve(root,data,bind,rig,timeout,None)
+        hashes = [v['depth_crc'] for v in result['samples']]
+        result.update(distinct_depth=len(set(hashes)),
+                      depth_changes=sum(a!=b for a,b in zip(hashes,hashes[1:])))
+    finally:
+        if not lib.end_level_preview(preview):
+            raise RuntimeError('Check transient UE preview cleanup')
+    result['removed'] = True
     M._publish(root/'result.json',dict(session=session,**result))
     return result

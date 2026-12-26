@@ -166,7 +166,13 @@ def _write_plans(ds,editor,su,work):
 
 def _commit(ds,plans,insert_keys):
     """Preflight tracks and sample missing keys before the first native write."""
-    IK._ready(ds)
+    if _active and _active['report'].get('mode')=='follow' and _active.get('running'):
+        dialog,physics=_host._ik_ui()
+        if (dialog or physics or _busy() or ds!=_core.domain_scene()
+                or Actions.ik_settings()['ExperimentalIkSolve']):
+            raise RuntimeError('Scene is not ready for follow')
+    else:
+        IK._ready(ds)
     Actions._ik_unique_frames(ds.behaviour_viewer(),[])
     lv=ds.layers_viewer()
     layout=_layout(ds)
@@ -267,6 +273,12 @@ def _close(reason,defer=False):
     if timer is not None:
         timer.stop()
         timer.deleteLater()
+    if 'dispose' in run:
+        try:
+            run['dispose']()
+        except Exception as exc:
+            run['report']['cleanup_error'] = str(exc)[:200]
+            reason = 'cleanup_failed'
     subscriptions=run['subscriptions']
     if defer:
         # Vendor event managers iterate a live dict. Never remove a callback during iteration.
@@ -435,6 +447,8 @@ def definition():
     """Export normalized constraints, sampled dimensions and range. Re-arming requires apply=True."""
     if _active is None:
         raise RuntimeError('No active IK session')
+    if _active.get('display'):
+        raise RuntimeError('A viewport session is not a persistent constraint')
     report=_active['report']
     constraints=[]
     for s in _active['specs']:
@@ -449,6 +463,8 @@ def pause():
     """Suspend automatic edits, keeping the constraints and range in memory."""
     if _active is None:
         raise RuntimeError('No active IK session')
+    if _active.get('display'):
+        raise RuntimeError('Use stop for viewport sessions')
     _active['paused']=True
     _active['report']['state']='paused'
     return status()

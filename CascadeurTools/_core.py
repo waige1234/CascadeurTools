@@ -20,6 +20,10 @@ class ModifyError(CascadeurError):
     """Cascadeur rejected an edit, possibly after logging its traceback."""
 
 
+class EditOccupied(RuntimeError):
+    """Native manipulator denied entry before the edit callback was invoked."""
+
+
 def library_root():
     """Directory to put on sys.path, independent of the editor installation."""
     return Path(__file__).resolve().parent.parent
@@ -98,7 +102,13 @@ def edit(label, callback, scene=None, update=True, session=False):
     name = 'modify_update' if update else 'modify'
     if session:
         name += '_with_session'
-    result = getattr(ds, name)(label, guarded)
+    try:
+        result = getattr(ds, name)(label, guarded)
+    except RuntimeError as exc:
+        if (not values and not errors and label=='IK constraints' and
+                str(exc).strip()=='SessionControl::getSession; session exists; current name: Manipulator; new name: IK constraints'):
+            raise EditOccupied(str(exc)) from exc
+        raise
     if errors:
         raise ModifyError(f'{label}: {errors[0]}') from errors[0]
     if result is False or not values:

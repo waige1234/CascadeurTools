@@ -6,6 +6,7 @@
 
 class UPoseableMeshComponent;
 class USkeletalMesh;
+class UWorld;
 
 UCLASS()
 class CTSKINBRIDGE_API UCTSkinLibrary : public UBlueprintFunctionLibrary
@@ -17,4 +18,13 @@ public:
 
     UFUNCTION(BlueprintCallable, Category="CTSkin")
     static TArray<FVector> SampleSkin(UPoseableMeshComponent* Preview, int32 Stride);
+
+    UFUNCTION(BlueprintCallable, Category="CTSkin")
+    static UPoseableMeshComponent* BeginLevelPreview(UWorld* LevelWorld, USkeletalMesh* Mesh);
+
+    UFUNCTION(BlueprintCallable, Category="CTSkin")
+    static TArray<int32> RenderLevelPreview(UPoseableMeshComponent* Preview);
+
+    UFUNCTION(BlueprintCallable, Category="CTSkin")
+    static bool EndLevelPreview(UPoseableMeshComponent* Preview);
 };
