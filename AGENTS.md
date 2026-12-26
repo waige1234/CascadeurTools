@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+四足、异构或蒙皮重定向先读 [AdvancedRetarget.md](CascadeurTools/AdvancedRetarget.md)。检查站姿和映射方向，保护参考帧。只在授权副本预览后写入，后续请求复核关节、接地和蒙皮。绑定求解器可能改写目标，partial 时停下。
+
 涉及分数帧率、重采样和 FBX 交换时先看 [Timing.md](CascadeurTools/Timing.md)。原始时钟与序号代理分开，导入用独立空白临时页，下一请求逐骨核验，导出后复读。不得用代理播放时长或键数证明姿势一致。
 
 双足锁定先读 [Contact.md](CascadeurTools/Contact.md)。站姿标定后复用同一 profile、支撑面和求解锚点。先检查接触区间和预览，写入仅限授权副本，独立复测漂移、穿透与区间外姿势。

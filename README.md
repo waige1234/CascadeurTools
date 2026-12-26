@@ -188,6 +188,21 @@ plan = ct.AnimationTiming.plan(24, "24000/1001", 30)
 print(plan["target"]["count"], plan["end_drift_seconds"])  # 30, 0.007375
 ```
 
+### 预览双足或四足动作迁移
+
+在源页用 `ct.AdvancedRetarget.save_clip("motion.json", 0, 6)` 保存新片段。切到目标副本后，先核对参考帧、骨骼映射和支撑点。下面的代码只读。详见[高级重定向与蒙皮验证](CascadeurTools/AdvancedRetarget.md)。
+
+```python
+import CascadeurTools as ct
+
+A = ct.AdvancedRetarget
+mapping = A.bone_map("motion.json")
+print(mapping["links"], mapping["unmapped_target"])
+# 在确认映射后预览，目标第 0 帧须为站姿
+plan = A.transfer("motion.json", 1, mapping=mapping)
+print(plan["pairs"], plan["supports"])
+```
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -222,7 +237,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **29 个可查询模块、406 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **30 个可查询模块、415 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -238,6 +253,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
 | [Retarget](CascadeurTools/QUICK_REFERENCE.md#retarget) | 9 | 骨对匹配、路径映射、角色比例、根运动模式、跨场景迁移和逐帧验证 | `bone_map`、`transfer`、`transfer_from_tab`、`verify` |
+| [AdvancedRetarget](CascadeurTools/QUICK_REFERENCE.md#advancedretarget) | 9 | 双足、四足与自定义骨架、异构映射、脚底接地、腾空保留、逐顶点蒙皮复核 | `profile`、`save_clip`、`bone_map`、`transfer`、`verify`、`verify_skin` |
 | [FBX](CascadeurTools/QUICK_REFERENCE.md#fbx) | 21 | 场景、模型、动画、Take、GLB/glTF、FBX 分数帧率校准、代理导入和往返验收 | `import_animation`、`export_scene`、`inspect_gltf`、`import_calibrated`、`verify_import`、`restore_timing` |
 | [AnimationTiming](CascadeurTools/QUICK_REFERENCE.md#animationtiming) | 4 | 有理数时钟、帧映射、重采样、跨场景双向姿势误差检查 | `clock`、`plan`、`resample`、`compare` |
 | [IK](CascadeurTools/QUICK_REFERENCE.md#ik) | 11 | 两段解析与多段链、框架定向、雅可比、点附着、极点、旋转限位、框架连接 | `chain`、`jacobian`、`pole`、`connection` |

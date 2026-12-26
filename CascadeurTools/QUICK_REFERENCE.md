@@ -497,3 +497,15 @@
 - `AnimationTiming.compare(source, observed, source_fps, observed_fps, *, mode='time', mapping=None, position=0.001, rotation=0.001, scale=0.0001, seconds=1e-06, limit=5)` — Verify every source and observed pose, aligned by elapsed time or explicit proxy index.
 - `AnimationTiming.plan(count, source_fps, target_fps, *, end='nearest', details=False)` — Plan a duration-based conversion, including source-key collisions and end drift.
 - `AnimationTiming.resample(sample, source_fps, target_fps, *, end='nearest')` — Resample a dense clip from its first pose. Linear vectors, SLERP rotations, endpoint hold.
+
+## AdvancedRetarget
+
+- `AdvancedRetarget.bone_map(clip, *, pairs=None, **target)` — Pair semantic roles and exact helper paths. Overrides map destination roles to source roles.
+- `AdvancedRetarget.capture(first, last, *, rig=None, kind='auto', overrides=None, reference=0, feet=None, scene=None)` — Capture all descendants of the motion root and evaluated world poses on inclusive frames.
+- `AdvancedRetarget.profile(*, rig=None, kind='auto', overrides=None, reference=0, feet=None, scene=None)` — Inspect a standing reference, hierarchy and supports. Custom roles must include pelvis.
+- `AdvancedRetarget.save_clip(path, first, last, **options)` — Write a new portable advanced clip without overwriting existing files.
+- `AdvancedRetarget.save_map(path, clip, **options)` — Persist a new mapping with both skeleton path sets for subsequent validation.
+- `AdvancedRetarget.transfer(clip, first, *, rig=None, kind='auto', overrides=None, reference=0, feet=None, pairs=None, mapping=None, scale=None, root='relative', offset=(0, 0, 0), yaw=None, ground='skin', floor=0.0, flight=0.5, limit=30.0, meshes=None, skin=True, position=0.05, rotation=0.1, skin_tolerance=0.001, overwrite=False, apply=False)` — Preview or bake reference-relative world rotations, scaled root and automatic support height.
+- `AdvancedRetarget.transfer_from_tab(source_tab, source_first, source_last, first, *, source_options=None, **options)` — Read a different open tab without switching it. Apply only to the active target.
+- `AdvancedRetarget.verify(clip, first, *, rig=None, kind='auto', overrides=None, reference=0, feet=None, pairs=None, mapping=None, scale=None, root='relative', offset=(0, 0, 0), yaw=None, ground='skin', floor=0.0, flight=0.5, limit=30.0, meshes=None, skin=True, position=0.05, rotation=0.1, skin_tolerance=0.001)` — Recompute targets from the protected reference and independently read bones, feet and skin.
+- `AdvancedRetarget.verify_skin(first, last, *, rig=None, meshes=None, tolerance=0.001, weight_tolerance=0.0001)` — Compare all evaluated vertices against weights, inverse binds and current joint matrices.

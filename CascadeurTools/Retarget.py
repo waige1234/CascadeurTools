@@ -437,7 +437,7 @@ def _plan(clip,source,target,shared,root,scale,offset):
     return frames,scale
 
 
-def _write(ds,first,plan,slots,channels,ids,parents,bind,preview):
+def _write(ds,first,plan,slots,channels,ids,parents,bind,preview,reference=0,positions=None):
     data = {s:channels[slots[s]]['local_rotation'] for s in plan[0][1]}
     hip = channels[slots['pelvis']]['local_position']
     ancestors = {o:s for s,o in slots.items() if s in data}
@@ -452,7 +452,7 @@ def _write(ds,first,plan,slots,channels,ids,parents,bind,preview):
                     if parent is not None and prop=='local_rotation':
                         extra[d] = bind[parent][1].inverse()*bind[a][1]
                     else:
-                        extra[d] = Animation._snapshot_value(Pose._read_value(ds,d,0))
+                        extra[d] = Animation._snapshot_value(Pose._read_value(ds,d,reference))
             a = parents[a]
     def local(slot,rotations,parent_rotation):
         if slot=='pelvis':
@@ -468,12 +468,22 @@ def _write(ds,first,plan,slots,channels,ids,parents,bind,preview):
             base = rotations[ancestors[a]]*bind[a][1].inverse()*base
         return base.inverse()*rotations[slot]
     offsets = {channels[slots[s]]['local_position']:
-               Pose._read_value(ds,channels[slots[s]]['local_position'],0).copy()
+               Pose._read_value(ds,channels[slots[s]]['local_position'],reference).copy()
                for s in data if s!='pelvis'}
     drivers = set(data.values()) | {hip} | set(offsets) | set(extra)
     if any(Pose._is_static(ds,d) for d in drivers):
         raise ValueError('Static destination transform')
-    pp,pr,scale = _parent_transform(ds,slots['pelvis'],0)
+    pp,pr,scale = _parent_transform(ds,slots['pelvis'],reference)
+    parent_scales = {}
+    if positions is not None:
+        # AdvancedRetarget provides parent-first FK order.
+        for s in data:
+            d = Pose._data_id(ds,slots[s],'Transform','local_scale')
+            local_scale = Pose._read_value(ds,d,reference)
+            inherited = scale if s=='pelvis' else parent_scales[ancestors[parents[slots[s]]]]
+            parent_scales[s] = inherited*local_scale
+            if min(parent_scales[s])<=0 or max(parent_scales[s])-min(parent_scales[s])>1e-4:
+                raise ValueError('Require uniform positive scale on the driven chain')
     def keys(model,update,su):
         le = model.layers_editor()
         for f,(p,rotations) in enumerate(plan,first):
@@ -488,18 +498,52 @@ def _write(ds,first,plan,slots,channels,ids,parents,bind,preview):
                 le.set_section(section,f,i)
         le.normalize_sections(ds)
     prepared = []
-    for p,rotations in plan:
+    for index,(p,rotations) in enumerate(plan):
         targets = {data[s]:local(s,rotations,pr) for s in rotations}
         targets[hip] = Pose._vector((pr.inverse().to_rotation_matrix() @ (p-pp))/scale)
         targets.update(offsets)
+        if positions is not None:
+            points = positions[index]
+            for s in rotations:
+                if s=='pelvis':
+                    continue
+                parent = parents[slots[s]]
+                key = ancestors[parent]
+                # Express the requested world vector relative to the reference.
+                diff = (rotations[key].inverse().to_rotation_matrix() @ (points[s]-points[key])
+                        -bind[parent][1].inverse().to_rotation_matrix() @ (bind[slots[s]][0]-bind[parent][0]))
+                channel = channels[slots[s]]['local_position']
+                targets[channel] = Pose._vector(offsets[channel]+diff/parent_scales[key])
         targets.update(extra)
         prepared.append(targets)
     def edit(model,update,su):
         de = model.data_editor()
         for f,targets in enumerate(prepared,first):
-            for d,v in targets.items():
-                de.set_data_value(d,f,v)
-            su.run_update(drivers,f)
+            requested = targets.copy()
+            for attempt in range(6 if positions is not None else 1):
+                for d,v in requested.items():
+                    de.set_data_value(d,f,v)
+                su.run_update(drivers,f)
+                if positions is None or attempt==5:
+                    break
+                # Some FK rigs reorient the pelvis after each graph update.
+                # Correct only small local rotation residuals, inside this edit.
+                changed = False
+                delta = pr.inverse().to_rotation_matrix() @ (plan[f-first][0]-
+                    Pose._read_value(ds,channels[slots['pelvis']]['global_position'],f))/scale
+                if .0001<math.hypot(*delta)<1.:
+                    requested[hip] = Pose._vector(requested[hip]+delta)
+                    changed = True
+                for s,d in data.items():
+                    if s=='pelvis' and parents[slots[s]] is not None:
+                        continue
+                    actual = Pose._read_value(ds,d,f)
+                    angle = Pose._distance('rotation',Pose._quaternion(targets[d]),Pose._quaternion(actual))
+                    if .001<angle<4.:
+                        requested[d] = targets[d]*actual.inverse()*requested[d]
+                        changed = True
+                if not changed:
+                    break
     if preview:
         return
     last = first+len(plan)-1
