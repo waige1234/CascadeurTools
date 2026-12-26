@@ -154,6 +154,26 @@ def _confirm(run):
     _finish_frame(run,f)
 
 
+def _wait_release(run,busy):
+    if run['report']['mode']!='follow':
+        return False
+    if busy=='dragging':
+        run['drag_preview'] = True
+        run.pop('release',None)
+    elif run.get('drag_preview'):
+        if 'release' not in run:
+            import events
+            ticket = run['release'] = [False]
+            events.scene_idle_manager.execute_when_idle(lambda:ticket.__setitem__(0,True))
+        if not run['release'][0]:
+            run['report']['state'] = 'waiting_for_idle'
+            return True
+        run.pop('release')
+        run.pop('drag_preview')
+        run['seen'] = None
+    return False
+
+
 def _tick(run):
     if run is not L._active or run['running']:
         return
@@ -171,7 +191,12 @@ def _tick(run):
         busy = L._busy()
         if Workflow.active() or LiveLinkPlayback.status()['active']:
             raise RuntimeError('Competing workflow or preview')
-        preview = r['mode'] == 'preview'
+        # The native manipulator owns the edit until mouse release. Give follow
+        # sessions live residuals as well, then force an idle evaluation.
+        drag_preview = r['mode']=='follow' and busy=='dragging'
+        preview = r['mode'] == 'preview' or drag_preview
+        if _wait_release(run,busy):
+            return
         if busy and not (preview and busy in ('dragging','playing')):
             r['state'] = busy
             return

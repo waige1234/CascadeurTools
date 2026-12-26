@@ -296,7 +296,7 @@ def submit(op, checks, args=None, stable=2, timeout=120):
     from . import _function, call
     _available(timeout)
     args = {} if args is None else args
-    if (not isinstance(op,str) or op.startswith(('Jobs.','API.','Workflow.','Checkpoint.','Recovery.','LiveIK.','MotionRelay.')) or
+    if (not isinstance(op,str) or op.startswith(('Jobs.','API.','Workflow.','Checkpoint.','Recovery.','LiveIK.','MotionRelay.','FastIK.')) or
             op in ('Scene.close','Scene.new','Scene.open_file','Scene.activate','Timeline.toggle_playback')
             or not isinstance(args,dict) or 'scene' in args
             or (op=='Scene.run_action' and args.get('action_id')=='Timeline.Play')):

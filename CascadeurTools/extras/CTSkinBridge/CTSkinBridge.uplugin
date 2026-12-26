@@ -1,0 +1,9 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "CascadeurTools Transient Skin Preview",
+    "CanContainContent": false,
+    "EnabledByDefault": false,
+    "Modules": [{"Name": "CTSkinBridge", "Type": "Editor", "LoadingPhase": "Default"}]
+}

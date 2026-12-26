@@ -13,7 +13,7 @@ MODULES = ('Scene', 'Skeleton', 'Rigging', 'Controller', 'Pose', 'Keyframe',
             'Menu', 'Viewport', 'Audit', 'Actions', 'IK', 'IKConstraints',
             'Sampling', 'AnimationDiff', 'Workflow', 'AnimationQuality', 'CurveOptimization',
             'Contact', 'FootIK', 'AnimationTiming', 'AdvancedRetarget', 'Checkpoint', 'Recovery',
-            'LiveIK', 'MotionRelay')
+            'LiveIK', 'MotionRelay', 'FastIK')
 
 
 def reload_tools():
@@ -35,7 +35,7 @@ def reload_tools():
               '_ik_math','IK','IKConstraints','LiveLinkPlayback','LiveLinkMulticast',
               'Sampling','AnimationDiff','Workflow','AnimationQuality','CurveOptimization',
               'Contact','FootIK','AnimationTiming','_fbx_clock','AdvancedRetarget','Checkpoint','Recovery',
-              'MotionRelay','LiveIK')
+              'MotionRelay','LiveIK','SkinRelay','FastIK')
     reloaded = []
     for name in order:
         fullname = __name__ + '.' + name

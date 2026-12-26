@@ -143,6 +143,27 @@ def _layout(ds):
     return {str(i):set(lv.layer(i).key_frame_indices()) for i in lv.all_layer_ids()}
 
 
+def _bind_values(work):
+    for p in work:
+        ctx=p['ctx']
+        p['values']={ctx.data[o]:Pose._vector(v) for o,v in p['drivers'].items()}
+        if len(p['values'])!=len(p['drivers']):
+            raise ValueError('Duplicate position channel')
+
+
+def _write_plans(ds,editor,su,work):
+    for p in work:
+        f=p['ctx'].frame
+        values=p['values']
+        for iteration in range(p['passes']):
+            for data,value in values.items():
+                Pose._write_value(ds,editor,data,f,value.copy())
+            su.run_update(set(values),f)
+            p['used']=iteration+1
+            if p['passes']==1 or _residual(p)[0]:
+                break
+
+
 def _commit(ds,plans,insert_keys):
     """Preflight tracks and sample missing keys before the first native write."""
     IK._ready(ds)
@@ -170,11 +191,7 @@ def _commit(ds,plans,insert_keys):
         for data in Keyframe._animated_data_ids(ds,[i]):
             for f in frames:
                 samples.append((data,f,Keyframe._snapshot_value(ds.data_viewer().get_data_value(data,f))))
-    for p in work:
-        ctx=p['ctx']
-        p['values']={ctx.data[o]:Pose._vector(v) for o,v in p['drivers'].items()}
-        if len(p['values'])!=len(p['drivers']):
-            raise ValueError('Duplicate position channel')
+    _bind_values(work)
     def write(model,update,su):
         editor=model.data_editor()
         for i,frames in missing.items():
@@ -182,16 +199,7 @@ def _commit(ds,plans,insert_keys):
                 model.layers_editor().set_fixed_interpolation_or_key_if_need(i,f,True)
         for data,f,value in samples:
             editor.set_data_value(data,f,value)
-        for p in work:
-            f=p['ctx'].frame
-            values=p['values']
-            for iteration in range(p['passes']):
-                for data,value in values.items():
-                    Pose._write_value(ds,editor,data,f,value.copy())
-                su.run_update(set(values),f)
-                p['used']=iteration+1
-                if p['passes']==1 or _residual(p)[0]:
-                    break
+        _write_plans(ds,editor,su,work)
     _core.edit('IK constraints',write,ds)
     if _layout(ds)!=layout:
         raise _core.CascadeurError('IK changed the expected key layout. Inspect or undo the edit')

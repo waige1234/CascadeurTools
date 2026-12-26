@@ -546,3 +546,8 @@
 - `MotionRelay.receive(path, session, frame)` — Read one solved global pose in peer coordinates, or report pending.
 - `MotionRelay.report(path, session)` — Verify sequential receipts on disk, with worst peer error and turnaround.
 - `MotionRelay.submit(path, session, frame, targets)` — Peer submits one ordered set of world positions, expressed in peer coordinates.
+
+## FastIK
+
+- `FastIK.channel(path, peer, joints, first, last, *, reference=0, fps=30, targets=None, mesh=None)` — Prepare a fresh Windows local skin stream with a matched reference pose.
+- `FastIK.stream(constraints, first, last, *, fps=30, reference=None, channel=None, session=None, apply=False)` — Write, evaluate and read keyed poses on a paced clock in one blocking edit. Opt in to apply.

@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+短事务逐帧写入和已有蒙皮角色的跨进程验证先读 [FastIK.md](FastIK.md)。只用授权副本和独立接收进程。先检查轨道、接收就绪和唯一会话，后查 completed、accepted、misses、提交后误差与两端蒙皮变化。禁止盲目重发，勿把事务内部速度当作视口帧率。
+
 连续 IK 和本机跨软件交换先读 [LiveIK.md](LiveIK.md)。默认只读预览，follow 与 sequence 只在授权的逐帧打键副本运行。和 IKConstraints 共用唯一计时器。两端使用全新目录及同一 session，按帧读回并核对 report 和 status。超时或中断先核实已写范围，禁止重发。结束检查回调、播放与临时接收端。
 
 [检查点与中断恢复](Recovery.md)说明如何跨进程查询、在独立请求中验收写入、恢复部分写入前的版本和分段运行长任务。
