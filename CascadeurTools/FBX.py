@@ -388,3 +388,120 @@ def export_glb(path, options=None, overwrite=False, scene=None):
     if path.suffix.lower()=='.gltf':
         result['gltf'] = inspect_gltf(path)
     return result
+
+
+def _binary(path):
+    from ._fbx_clock import Binary
+    p = _input_path(path,('.fbx',))
+    if p.stat().st_size>256*1024**2:
+        raise ValueError('Use a joint-only file under 256 MiB')
+    return Binary(p.read_bytes())
+
+
+def inspect_timing(path):
+    """Check binary FBX time mode, take span and all baked curve timestamps."""
+    return _binary(path).info()
+
+
+def calibrate(path, output, target_fps, *, expected_fps=None, apply=False):
+    """Preview or create a new clock-adjusted FBX. Preserve key order and values, not duration."""
+    from . import AnimationTiming as T
+    from ._fbx_clock import Binary
+    if type(apply)!=bool:
+        raise ValueError('apply must be boolean')
+    dest = _output_path(output,False,('.fbx',))
+    source = _binary(path)
+    if expected_fps is not None and T._rate(expected_fps)!=source.fps:
+        raise ValueError('Unexpected FBX sample rate')
+    content = source.convert(target_fps)
+    result = Binary(content)
+    if (result.fps!=T._rate(target_fps) or result.count!=source.count or
+            result.samples!=source.samples or len(result.arrays)!=len(source.arrays)):
+        raise ValueError('Converted grid does not match the request')
+    report = dict(status='preview',applied=False,path=str(dest),source=source.info(),
+                  output=result.info(),duration_factor=str(source.fps/result.fps))
+    if apply:
+        with dest.open('xb') as f:
+            f.write(content)
+        if dest.read_bytes()!=content:
+            raise RuntimeError('Unexpected FBX readback. Inspect the new file')
+        report.update(status='exported',applied=True)
+    return report
+
+
+def import_calibrated(path, proxy, *, expected_fps=None, apply=False):
+    """Stage a sample-preserving proxy at the empty tab's fps. Verify in a later request."""
+    from . import Scene, Timeline, IKConstraints, Workflow
+    if (Scene.current()['object_count'] or Scene.current()['path'] or IKConstraints._busy()
+            or IKConstraints.status()['active'] or Workflow.active() and not Workflow._advancing):
+        raise RuntimeError('Use an idle empty unsaved tab')
+    report = calibrate(path,proxy,Timeline.playback()['fps'],expected_fps=expected_fps,apply=apply)
+    if apply:
+        report['status'] = 'unverified'
+        report['native'] = import_scene(report['path'],set_offset=False)
+    return report
+
+
+def export_calibrated(path, target_fps, *, expected_count=None, apply=False):
+    """Export all joint samples on a new FBX grid. Require a full one-key-per-frame file."""
+    import tempfile
+    from . import Timeline, IKConstraints, Workflow, AnimationTiming as T
+    if (type(apply)!=bool or IKConstraints._busy() or IKConstraints.status()['active']
+            or Workflow.active() and not Workflow._advancing):
+        raise ValueError('Use boolean apply and an idle scene')
+    dest = _output_path(path,False,('.fbx',))
+    n = Timeline.info()['frame_count']
+    if n<2 or expected_count is not None and (type(expected_count)!=int or expected_count!=n):
+        raise ValueError('Unexpected frame count or static clip')
+    target = T.clock(target_fps,n)
+    rate = Timeline.playback()['fps']
+    if not apply:
+        return dict(status='preview',applied=False,source=T.clock(rate,n),target=target,path=str(dest))
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        raw = Path(tmp)/dest.name
+        export_animation(str(raw))
+        if inspect_timing(raw)['clock']['count']!=n:
+            raise ValueError('Export omitted or added samples')
+        return calibrate(raw,dest,target_fps,expected_fps=rate,apply=True)
+
+
+def verify_import(reference, path, *, proxy=None, mapping=None, position=.001,
+                  rotation=.001, scale=.0001, seconds=.000001, limit=5):
+    """Read all imported joints, verify sample coverage, duration and pose against a source capture."""
+    from . import AnimationTiming as T, Sampling, Timeline
+    original = _binary(path)
+    info = original.info()
+    source = info['clock']
+    if T._dense(reference)!=source['count'] or not {'position','rotation'}<=set(reference['channels']):
+        raise ValueError('Require position and rotation for every source sample')
+    grid = source
+    if proxy is not None:
+        candidate = _binary(proxy)
+        via = candidate.info()
+        grid = via['clock']
+        if candidate.data!=original.convert(grid['rate']):
+            raise ValueError('Proxy does not derive from this source')
+    actual = Sampling.capture(space=reference['space'],channels=reference['channels'])
+    rate = Timeline.playback()['fps']
+    report = T.compare(reference,actual,source['rate'],rate,
+                       mode='time' if proxy is None else 'index',mapping=mapping,
+                       position=position,rotation=rotation,scale=scale,seconds=seconds,limit=limit)
+    exact = (T._rate(rate)==T._rate(grid['rate']) and grid['count']==len(actual['frames']))
+    report.update(grid_ok=exact,ok=bool(exact and report['ok']),file=info)
+    report['status'] = 'verified' if report['ok'] else 'exceeded'
+    return report
+
+
+def restore_timing(reference, path, proxy, output, *, mapping=None, position=.001,
+                   rotation=.001, scale=.0001, apply=False):
+    """Verify a proxy scene against approved poses and export its samples on the original grid."""
+    if type(apply)!=bool:
+        raise ValueError('apply must be boolean')
+    check = verify_import(reference,path,proxy=proxy,mapping=mapping,position=position,
+                          rotation=rotation,scale=scale)
+    if not check['ok']:
+        return dict(ok=False,status='unmet',applied=False,check=check)
+    source = check['file']['clock']
+    result = export_calibrated(output,source['rate'],expected_count=source['count'],apply=apply)
+    result['check'] = check
+    return result

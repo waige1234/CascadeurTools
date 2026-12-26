@@ -177,6 +177,17 @@ if segments:
     print(preview["status"], preview.get("before"), preview.get("predicted"))
 ```
 
+### 在交换 FBX 前检查帧率
+
+用分数传入原始帧率，检查重采样后的实际帧数和末帧偏移。以下示例可离线运行。分数帧率导入、逐骨骼验收和导出时恢复原始时长见[动画时序与 FBX 校准](CascadeurTools/Timing.md)。
+
+```python
+import CascadeurTools as ct
+
+plan = ct.AnimationTiming.plan(24, "24000/1001", 30)
+print(plan["target"]["count"], plan["end_drift_seconds"])  # 30, 0.007375
+```
+
 ### 从场景检查到人物操作
 
 下列片段在编辑器内使用，适合从只读查询开始。更多可复制的例子见[使用手册](CascadeurTools/README.md)。
@@ -211,7 +222,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **28 个可查询模块、396 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **29 个可查询模块、406 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -227,7 +238,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
 | [Retarget](CascadeurTools/QUICK_REFERENCE.md#retarget) | 9 | 骨对匹配、路径映射、角色比例、根运动模式、跨场景迁移和逐帧验证 | `bone_map`、`transfer`、`transfer_from_tab`、`verify` |
-| [FBX](CascadeurTools/QUICK_REFERENCE.md#fbx) | 15 | 场景、模型和动画导入导出、追加模型、Take、GLB 及文本 glTF 检查 | `import_animation`、`export_scene`、`export_glb`、`inspect_gltf` |
+| [FBX](CascadeurTools/QUICK_REFERENCE.md#fbx) | 21 | 场景、模型、动画、Take、GLB/glTF、FBX 分数帧率校准、代理导入和往返验收 | `import_animation`、`export_scene`、`inspect_gltf`、`import_calibrated`、`verify_import`、`restore_timing` |
+| [AnimationTiming](CascadeurTools/QUICK_REFERENCE.md#animationtiming) | 4 | 有理数时钟、帧映射、重采样、跨场景双向姿势误差检查 | `clock`、`plan`、`resample`、`compare` |
 | [IK](CascadeurTools/QUICK_REFERENCE.md#ik) | 11 | 两段解析与多段链、框架定向、雅可比、点附着、极点、旋转限位、框架连接 | `chain`、`jacobian`、`pole`、`connection` |
 | [IKConstraints](CascadeurTools/QUICK_REFERENCE.md#ikconstraints) | 7 | 连续帧求解、常驻目标跟随、目标曲线、可选补键、暂停和导出定义 | `solve_range`、`start`、`status`、`stop` |
 | [Jobs](CascadeurTools/QUICK_REFERENCE.md#jobs) | 6 | 异步任务、结果条件、超时、取消、历史和进行中任务查询 | `submit`、`start`、`status`、`history` |

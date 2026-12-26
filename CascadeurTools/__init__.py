@@ -12,7 +12,7 @@ MODULES = ('Scene', 'Skeleton', 'Rigging', 'Controller', 'Pose', 'Keyframe',
            'Timeline', 'AutoPosing', 'AutoPhysics', 'Unbaking', 'Animation', 'Retarget', 'FBX', 'API', 'Jobs',
             'Menu', 'Viewport', 'Audit', 'Actions', 'IK', 'IKConstraints',
             'Sampling', 'AnimationDiff', 'Workflow', 'AnimationQuality', 'CurveOptimization',
-            'Contact', 'FootIK')
+            'Contact', 'FootIK', 'AnimationTiming')
 
 
 def reload_tools():
@@ -33,7 +33,7 @@ def reload_tools():
              'Unbaking', 'Retarget', 'FBX', 'API', 'Jobs', 'Bridge', '_state','Menu','Viewport','Audit','Actions',
               '_ik_math','IK','IKConstraints','LiveLinkPlayback','LiveLinkMulticast',
               'Sampling','AnimationDiff','Workflow','AnimationQuality','CurveOptimization',
-              'Contact','FootIK')
+              'Contact','FootIK','AnimationTiming','_fbx_clock')
     reloaded = []
     for name in order:
         fullname = __name__ + '.' + name

@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+涉及分数帧率、重采样和 FBX 交换时先看 [Timing.md](CascadeurTools/Timing.md)。原始时钟与序号代理分开，导入用独立空白临时页，下一请求逐骨核验，导出后复读。不得用代理播放时长或键数证明姿势一致。
+
 双足锁定先读 [Contact.md](CascadeurTools/Contact.md)。站姿标定后复用同一 profile、支撑面和求解锚点。先检查接触区间和预览，写入仅限授权副本，独立复测漂移、穿透与区间外姿势。
 
 检查动画与精简曲线时先读 [Quality.md](CascadeurTools/Quality.md)。在授权副本预览 CurveOptimization，写后独立检查实际结果，partial 时先核实已有写入。

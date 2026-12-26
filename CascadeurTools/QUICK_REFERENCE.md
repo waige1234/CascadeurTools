@@ -291,20 +291,26 @@
 ## FBX
 
 - `FBX.add_model(path, selected=False, settings=None, scene=None)` — Add model without replacing existing scene objects.
+- `FBX.calibrate(path, output, target_fps, *, expected_fps=None, apply=False)` — Preview or create a new clock-adjusted FBX. Preserve key order and values, not duration.
 - `FBX.export(path, kind='scene', settings=None, overwrite=False, scene=None)` — Export FBX with explicit kind and verify a nonempty file was written.
 - `FBX.export_animation(path, target='all', settings=None, overwrite=False, scene=None)` — Export joint animation with optional object/frame selection.
+- `FBX.export_calibrated(path, target_fps, *, expected_count=None, apply=False)` — Export all joint samples on a new FBX grid. Require a full one-key-per-frame file.
 - `FBX.export_glb(path, options=None, overwrite=False, scene=None)` — Export GLB/glTF. Animation defaults off; set include_animation=True on both ends.
 - `FBX.export_model(path, settings=None, overwrite=False, scene=None)` — Export the model using the native model-only export path.
 - `FBX.export_scene(path, target='all', settings=None, overwrite=False, scene=None, include_parents=False)` — Export an FBX scene. For selected_objects optionally add missing ancestors for this export.
 - `FBX.import_animation(path, take=-1, target='all', settings=None, scene=None)` — Import animation into all, selected_frames, or selected_objects.
+- `FBX.import_calibrated(path, proxy, *, expected_fps=None, apply=False)` — Stage a sample-preserving proxy at the empty tab's fps. Verify in a later request.
 - `FBX.import_glb(path, options=None, scene=None)` — Import GLB/glTF. Set include_animation=True and matching fps for animation.
 - `FBX.import_model(path, add=False, selected=False, settings=None, scene=None)` — Import model, add model, or add model to selected joints (add=True).
 - `FBX.import_scene(path, take=-1, set_offset=True, settings=None, scene=None)` — Import scene/model/animation into the supplied/current tab.
 - `FBX.inspect_gltf(path)` — Check text glTF 2.0 JSON, embedded/local buffer sizes, images and view bounds.
+- `FBX.inspect_timing(path)` — Check binary FBX time mode, take span and all baked curve timestamps.
 - `FBX.make_settings(mode=None, up_axis=None, bake_animation=None, apply_euler_filter=None)` — Construct native FbxSettings, leaving unspecified fields at host defaults.
+- `FBX.restore_timing(reference, path, proxy, output, *, mapping=None, position=0.001, rotation=0.001, scale=0.0001, apply=False)` — Verify a proxy scene against approved poses and export its samples on the original grid.
 - `FBX.selection_parents(scene=None)` — Return missing exportable transform ancestors of the selected FBX objects.
 - `FBX.set_settings(settings, scene=None)` — Set persistent loader FBX settings; unspecified dict fields use host defaults.
 - `FBX.takes(path, scene=None)` — List animation takes with the zero-based indices accepted by import methods.
+- `FBX.verify_import(reference, path, *, proxy=None, mapping=None, position=0.001, rotation=0.001, scale=0.0001, seconds=1e-06, limit=5)` — Read all imported joints, verify sample coverage, duration and pose against a source capture.
 
 ## API
 
@@ -484,3 +490,10 @@
 
 - `FootIK.solve(model, first, last, segments=None, *, ground=None, detection=None, blend=0, pelvis_limit=10.0, reserve=0.0, tolerance=0.05, passes=5, insert_keys=False, apply=False, details=False)` — Preview or apply a biped contact solve, then remeasure original anchors, reach and neighbours.
 - `FootIK.two_leg(legs, *, pelvis_limit=10.0, reserve=0.0)` — Solve one or two hip/knee/ankle/pole/target rows with one bounded vertical shift.
+
+## AnimationTiming
+
+- `AnimationTiming.clock(fps, count, *, start=0)` — Describe inclusive sample endpoints as exact fractions. Decimals are literal.
+- `AnimationTiming.compare(source, observed, source_fps, observed_fps, *, mode='time', mapping=None, position=0.001, rotation=0.001, scale=0.0001, seconds=1e-06, limit=5)` — Verify every source and observed pose, aligned by elapsed time or explicit proxy index.
+- `AnimationTiming.plan(count, source_fps, target_fps, *, end='nearest', details=False)` — Plan a duration-based conversion, including source-key collisions and end drift.
+- `AnimationTiming.resample(sample, source_fps, target_fps, *, end='nearest')` — Resample a dense clip from its first pose. Linear vectors, SLERP rotations, endpoint hold.
