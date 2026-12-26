@@ -9,6 +9,7 @@ from pathlib import Path
 from . import _function, _core, Jobs
 
 _pending = globals().get('_pending')
+_advancing = False
 
 _TESTS = dict(eq=operator.eq, ne=operator.ne, lt=operator.lt, le=operator.le,
               gt=operator.gt, ge=operator.ge)
@@ -250,13 +251,20 @@ def run(steps):
 
 def advance(job_id):
     """Poll the owned job once and continue only after observed completion in the same scene."""
+    global _advancing
     if not _pending or _pending[1] != job_id:
         raise ValueError('No pending workflow for this job')
     iterator, _, scene = _pending
     active = Jobs.active()
     if _core.domain_scene() != scene or active and active['job_id'] != job_id:
         raise RuntimeError('Return to the same scene with no competing job or abandon')
-    return _drive(iterator)
+    if _advancing:
+        raise RuntimeError('Already advancing')
+    _advancing = True
+    try:
+        return _drive(iterator)
+    finally:
+        _advancing = False
 
 
 def active():

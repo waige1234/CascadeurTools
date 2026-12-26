@@ -456,3 +456,18 @@
 - `Workflow.run(steps)` — Run once. On pending, call advance(job_id) on later host requests. No rollback.
 - `Workflow.save(steps, path)` — Save a validated JSON workflow to a new file. Never overwrite an existing file.
 - `Workflow.validate(steps)` — Check all signatures, references and condition syntax without calling any operation.
+
+## AnimationQuality
+
+- `AnimationQuality.analyze(sample, fps, *, limits=None, loop=False, pairs=None, joints=None, limit=10)` — Check contiguous transforms. Pairs compare bone lengths. Joint limits use local degrees.
+- `AnimationQuality.compare(before, after)` — Compare like-for-like reports and flag categories with increased counts or peaks.
+- `AnimationQuality.scan(first, last, references=None, *, space='global', channels=('position', 'rotation'), fps=None, limits=None, loop=False, pairs=None, joints=None, limit=10)` — Sample the active scene and audit motion without moving the playhead.
+- `AnimationQuality.support(first, last, references=None, *, floor=0.0, center=None, contacts=None, grounded=None, limits=None, limit=10)` — Audit estimated support, penetration and COM. Contacts are [point, first, last] rows.
+- `AnimationQuality.thresholds()` — Return the default scene-unit, second and degree review thresholds.
+
+## CurveOptimization
+
+- `CurveOptimization.denoise(references, first, last, *, channel='position', space='global', strength=0.5, passes=1, protected=None, position=0.1, rotation=1.0, scale=0.001, apply=False)` — Preview or filter baked point positions or unrigged local joint channels in one edit.
+- `CurveOptimization.reduce_keys(layer_ids, first, last, *, position=0.1, rotation=1.0, scale=0.001, protected=None, max_gap=None, scalar=0.0, apply=False)` — Preview or reduce baked tracks together. Verify actual whole-clip joints, points and key layout.
+- `CurveOptimization.simplify(sample, *, position=0.1, rotation=1.0, scale=0.001, protected=None, max_gap=None)` — Plan shared keys by iterative worst-error splitting. Linear vectors and shortest-arc SLERP.
+- `CurveOptimization.smooth(sample, *, strength=0.5, passes=1, protected=None, position=0.1, rotation=1.0, scale=0.001)` — Filter contiguous position, rotation and scale samples, capping total deviation from input.

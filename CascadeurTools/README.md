@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+[动画质量与曲线优化](Quality.md)可定位运动突变和支撑异常，预览平滑与减键，并在编辑后复查整段人物姿势与键布局。
+
 [工作流与采样](Workflow.md)提供步骤间传参、效果判定、异步任务接续和指定关节帧的误差报告。建议把大样本留在宿主内，按需返回摘要。
 
 [常驻 IK 与连续帧求解](IKConstraints.md)支持七种约束、对象跟随、关键位置曲线、可选补键和整段撤销。先用 `IKConstraints.solve_range(constraints, first, last)` 预览。常驻监听需显式启用，播放时暂停写入。
