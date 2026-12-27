@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+长序列在场景副本先预检 InteractiveIK.native_point(..., quiet_outliner=True, timeline_window=48, pipeline=True)。目标按正序传，临时窗口使序列倒序提交，最后停在起始帧。正序依赖保持 timeline_window=0。拖动可试 32 帧窗口，等界面稳定再按 Alt 左键。结束检查 range_restored、outliner_restored、synced、swapped、commands、cadence_ok。切勿在操作中改时间轴、切页或重复发写命令。见 [多轨长序列与大窗口](CascadeurTools/InteractiveIK.md#多轨长序列与大窗口)。
+
 长时间单点编辑可在副本预检 quiet_outliner=True。要求停靠大纲、三栏无筛选、播放和可见区间都覆盖目标。临时按随机名称筛掉所有行，结束查 outliner_restored，勿覆盖其他筛选。窗口换帧、事件延迟、超期计数分别核对。902 帧完整 Quinn 新动作只给 Hand_L 逐帧打键，一轮 900 次通过。多轨长序列、负载变化与持续交互仍可能超时。禁止删用户键来复现。
 
 保留完整控制器和蒙皮、仅移动一个已选 Point 时，先读 InteractiveIK.md 的原生单点移动。在独立副本预检 InteractiveIK.native_point，默认不写，确认目标、键、驱动范围后才 apply=True。逐次临时调整相机和方向键步长。勿并发切页、播放或改设置。用 status 核对状态、transactions、commands、cadence_ok、misses、swapped、peak_error、outside 和 verify_skin。选填 autosave_period 需已知宿主间隔秒数。长拖动仍可能停顿，禁止盲重试。

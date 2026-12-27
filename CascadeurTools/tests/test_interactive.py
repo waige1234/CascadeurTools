@@ -408,3 +408,80 @@ class InteractiveTests(unittest.TestCase):
                 I._joint_tick(run)
             finish.assert_called_once_with(run,'unconfirmed_display')
             busy.assert_not_called()
+
+    def test_point_window_options(self):
+        for opts in [dict(timeline_window=4),dict(timeline_window=True),dict(timeline_window=901),
+                     dict(timeline_window=8.),dict(pipeline=1),dict(pipeline=True,pace_display=False)]:
+            with self.assertRaises(ValueError):
+                I.native_point('hand',**opts)
+
+    def test_reverse_window_follows_every_frame(self):
+        from types import SimpleNamespace
+        b = SimpleNamespace(first_visible_frame=0,last_visible_frame=901)
+        view = SimpleNamespace(animation_boundary=lambda:b)
+        run = dict(view=view,ds=object(),size=902,owned_range=(0,901),original_range=(0,901),
+                   timeline_window=48,report=dict(range_changes=0))
+        I._move_range(run,854,901)
+        for f in range(900,0,-1):
+            I._follow_point(run,f)
+            self.assertLessEqual(0,b.first_visible_frame)
+            self.assertLessEqual(b.first_visible_frame,f)
+            self.assertLessEqual(f,b.last_visible_frame)
+            self.assertLess(b.last_visible_frame-b.first_visible_frame,48)
+        self.assertEqual(run['report']['range_changes'],18)
+        with patch.object(_core,'view_scene',return_value=view), patch.object(_core,'domain_scene',return_value=run['ds']):
+            I._restore_range(run)
+        self.assertTrue(run['report']['range_restored'])
+        self.assertEqual(I._visible_range(b),(0,901))
+
+    def test_point_window_ownership(self):
+        from types import SimpleNamespace
+        b = SimpleNamespace(first_visible_frame=50,last_visible_frame=90)
+        view = SimpleNamespace(animation_boundary=lambda:b)
+        run = dict(view=view,ds=object(),size=902,owned_range=(50,90),original_range=(0,901),
+                   timeline_window=41,report={})
+        with patch.object(_core,'view_scene',return_value=object()), self.assertRaises(RuntimeError):
+            I._restore_range(run)
+        b.first_visible_frame = 49
+        with patch.object(_core,'view_scene',return_value=view), patch.object(_core,'domain_scene',return_value=run['ds']):
+            with self.assertRaises(RuntimeError):
+                I._restore_range(run)
+        with self.assertRaises(RuntimeError):
+            I._follow_point(run,48)
+        self.assertFalse(run['report']['range_restored'])
+        self.assertEqual(I._visible_range(b),(49,90))
+
+    def test_point_preparation_yields_and_can_stop(self):
+        run = dict(running=False,ds=None,report={},deadline=20.,ready_at=12.)
+        with patch.object(L,'_active',run), patch.object(I,'_return_tick'), patch.object(I,'_finish') as finish, \
+                patch.object(I,'_heartbeat',return_value=(11.,0.)):
+            I._joint_tick(run)
+            finish.assert_not_called()
+            run['cancel'] = True
+            I._joint_tick(run)
+            finish.assert_called_once_with(run,'interrupted')
+
+    def test_point_sync_limits_lead(self):
+        r = dict(synced=0,shown=1,swapped=0)
+        run = dict(report=r)
+        with patch.object(L,'_active',run), patch.object(I,'_joint_tick') as tick:
+            I._synced(run)
+            r['shown'] = 2
+            I._synced(run)
+            tick.assert_called_once_with(run)
+            self.assertEqual(r['synced'],1)
+            r['swapped'] = 1
+            run['released_done'] = True
+            I._synced(run)
+            self.assertEqual(r['synced'],2)
+            tick.assert_called_once_with(run)
+        I._synced({})  # stale queued notification after disposal
+
+    def test_window_stays_inside_original_zoom(self):
+        from types import SimpleNamespace
+        b = SimpleNamespace(first_visible_frame=51,last_visible_frame=98)
+        v = SimpleNamespace(animation_boundary=lambda:b)
+        run = dict(view=v,size=902,original_range=(50,100),owned_range=(51,98),
+                   timeline_window=48,report=dict(range_changes=0))
+        I._follow_point(run,50)
+        self.assertEqual(I._visible_range(b),(50,97))

@@ -229,14 +229,15 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
         run['peer'],run['sample'] = _connect(channel,session,first,last,cycles,fps,ds)
 
     def swapped():
-        if run is L._active and r['swapped']<r['shown']:
+        if run is L._active and r['swapped']<r.get('synced',r['shown']):
             if ('native' in run or 'transaction_samples' in run) and run['swaps']:
                 _stall(r,'swap_interval',run['swaps'][-1],_now())
             run['swaps'].append(_now())
-            r['swapped'] = r['shown']
+            r['swapped'] = r.get('synced',r['shown'])
             if 'drag' in run and run.get('event_time') is not None:
-                run['swap_ms'].append((_now()-run['event_time'])*1000)
-            if 'drag' in run and 'release_readback_ms' in r:
+                received = run['event_times'][r['swapped']-1] if 'synced' in r else run['event_time']
+                run['swap_ms'].append((_now()-received)*1000)
+            if 'drag' in run and 'release_readback_ms' in r and r['swapped']==r['shown']:
                 r['release_swap_ms'] = (_now()-run['released'])*1000
             if 'release_seek_ms' in r and 'release_swap_ms' not in r:
                 r['release_swap_ms'] = (_now()-run['last_release'])*1000
@@ -255,11 +256,17 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
             if 'filter' in run:
                 app.removeEventFilter(run['filter'])
                 run['filter'].deleteLater()
+            if run.get('sync_connection'):
+                window.disconnect(run['sync_connection'])
             if run.get('connected'):
                 window.frameSwapped.disconnect(swapped)
         finally:
-            if run.get('outliner'):
-                _restore_outliner(run['outliner'],r)
+            try:
+                if 'owned_range' in run:
+                    _restore_range(run)
+            finally:
+                if run.get('outliner'):
+                    _restore_outliner(run['outliner'],r)
     run['dispose'] = dispose
     try:
         window.frameSwapped.connect(swapped,Qt.ConnectionType.QueuedConnection)
@@ -983,6 +990,73 @@ def _same_layout(run,ds):
     return L._layout(ds)==run['layout']
 
 
+def _visible_range(boundary):
+    return boundary.first_visible_frame,boundary.last_visible_frame
+
+
+def _move_range(run,first,last):
+    bounds = run['view'].animation_boundary()
+    before = _visible_range(bounds)
+    if before!=run['owned_range']:
+        raise RuntimeError('Timeline zoom changed. Inspect the original tab')
+    if before==(first,last):
+        return
+    if first>last or first<0 or last>=run['size']:
+        raise ValueError('Invalid display window')
+    try:
+        if last>before[1]:
+            bounds.last_visible_frame = last
+        if first!=before[0]:
+            bounds.first_visible_frame = first
+        if last<before[1]:
+            bounds.last_visible_frame = last
+    finally:
+        run['owned_range'] = _visible_range(bounds)
+    if run['owned_range']!=(first,last):
+        raise RuntimeError('Host changed the visible frame range')
+
+
+def _restore_range(run):
+    r = run['report']
+    r['range_restored'] = False
+    if run['view']!=_core.view_scene() or run['ds']!=_core.domain_scene():
+        raise RuntimeError('Page changed. Inspect the original timeline zoom')
+    _move_range(run,*run['original_range'])
+    r['range_restored'] = True
+
+
+def _follow_point(run,f):
+    width = run['timeline_window']
+    if not width:
+        return
+    if _visible_range(run['view'].animation_boundary())!=run['owned_range']:
+        raise RuntimeError('Timeline zoom changed')
+    if not run['owned_range'][0]<=f<=run['owned_range'][1]:
+        left = max(run['original_range'][0],f-width+1)
+        _move_range(run,left,min(run['original_range'][1],left+width-1))
+        run['report']['range_changes'] += 1
+
+
+def _prepare_display(run):
+    from PySide6.QtCore import Qt
+    r = run['report']
+    r['synced'] = 0
+    run['event_times'] = []
+    run['sync_connection'] = run['window'].afterSynchronizing.connect(lambda:_synced(run),Qt.QueuedConnection)
+
+
+def _synced(run):
+    # Queued on the GUI thread. Only one rendered state may await swap.
+    if run is not L._active:
+        return
+    r = run['report']
+    if r['synced']!=r['swapped'] or r['synced']>=r['shown']:
+        return
+    r['synced'] += 1
+    if 'released_done' not in run:
+        _joint_tick(run)
+
+
 def _joint_tick(run):
     if run is not L._active or run['running']:
         return
@@ -1003,7 +1077,10 @@ def _joint_tick(run):
             if now-run['stamps'][-1]>.5:
                 return _finish(run,'unconfirmed_display')
             return
-        if 'control' in run and run['swap_wait'] and r['swapped']<r['shown']:
+        if now<run.get('ready_at',0.):
+            return
+        ready = r.get('synced',r['swapped'])
+        if 'control' in run and run['swap_wait'] and ready<r['shown']:
             # A busy host can delay a queued swap past a frame and a half.
             # Never overwrite an unacknowledged pose in display-paced mode.
             if now-run['stamps'][-1]>.5:
@@ -1015,7 +1092,7 @@ def _joint_tick(run):
         lead = min(.010,.30/r['fps']) if 'control' in run and not drag else 0.
         if now<run['next_due']-lead and 'released' not in run:
             return
-        if (r['swapped']<r['shown'] and now-run['stamps'][-1]<run['swap_wait']):
+        if ready<r['shown'] and now-run['stamps'][-1]<run['swap_wait']:
             return
         if 'begin' not in run:
             run['begin'] = now
@@ -1038,10 +1115,15 @@ def _joint_tick(run):
             goal = _point(r['anchor'],run['axes'],run['scale'],run['press'],pos,depth)
         else:
             i = r['shown']
-            f += i
-            goal = run['goals'][i]
-            if i and _expected_input(run,f-1)!=run['expected'][f-1]:
+            reverse = run.get('timeline_window',0)
+            index = len(run['goals'])-1-i if reverse else i
+            f += index
+            goal = run['goals'][index]
+            previous = f+1 if reverse else f-1
+            if i and _expected_input(run,previous)!=run['expected'][previous]:
                 raise ValueError('Previous frame edited or undone')
+            if reverse:
+                _follow_point(run,f)
             ds.set_current_frame(f)
             if run is not L._active:
                 return
@@ -1063,6 +1145,8 @@ def _joint_tick(run):
         r.update(state='dragging' if drag else 'writing',shown=r['shown']+1,last=f)
         if drag:
             run['event_time'] = received
+            if 'synced' in r:
+                run['event_times'].append(received)
             run['input_ms'].append((end-received)*1000)
             if 'control' in run:
                 # Keep the gesture clock independent of sampling jitter and idle time.
@@ -1325,8 +1409,14 @@ def _point_context(run):
     bounds = run['view'].animation_boundary()
     if run.get('outliner') and not _filter_matches(run['outliner']):
         raise ValueError('Temporary Outliner filter changed')
-    if (max(bounds.first_frame,bounds.first_visible_frame)>run['first']
-            or min(bounds.last_frame,bounds.last_visible_frame)<run['last']
+    if 'owned_range' in run:
+        if _visible_range(bounds)!=run['owned_range']:
+            raise ValueError('Timeline zoom changed')
+        left = right = run['ds'].get_current_frame()
+    else:
+        left,right = run['first'],run['last']
+    if (bounds.first_frame>run['first'] or bounds.last_frame<run['last']
+            or bounds.first_visible_frame>left or bounds.last_visible_frame<right
             or len(Timeline.selection()['frames'])>1 or Animation.additive_layers()['count']
             or not all(map(isValid,run['items']))
             or vp.property('isTracking') is not False or vp.property('isAlignCameraLocked') is not False
@@ -1483,10 +1573,14 @@ def _save_window(period,seconds):
 
 
 def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
-                 scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,quiet_outliner=False,apply=False):
-    """Preview or move one selected rig point by native screen commands, restoring view and step per write."""
+                 scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,quiet_outliner=False,
+                 timeline_window=0,pipeline=False,apply=False):
+    """Move a selected rig point with view restoration. A timeline window reverses sequences. Pipeline overlaps rendering."""
     from . import IK, Viewport
     drag = targets is None
+    if (type(timeline_window)!=int or timeline_window!=0 and not 8<=timeline_window<=900
+            or type(pipeline)!=bool or pipeline and not pace_display):
+        raise ValueError('Use timeline_window=0 or 8..900. Pipeline requires pace_display=True')
     if autosave_period is not None and (type(autosave_period)!=int or not 30<=autosave_period<=86400):
         raise ValueError('Confirm the host autosave interval in seconds')
     if (type(apply)!=bool or type(pace_display)!=bool or type(prepare_ui)!=bool or type(quiet_outliner)!=bool
@@ -1529,14 +1623,16 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
     distances = [math.dist(expected[f][1:],g) for f,g in zip(frames,goals)]
     if any(d>1000 for d in distances):
         raise ValueError('Unsupported translation distance')
-    opts = dict(control=uid,point_layout=_point_layout(ds),view=_core.view_scene(),first=first,last=last,camera=view[0],
+    opts = dict(control=uid,timeline_window=timeline_window,point_layout=_point_layout(ds),view=_core.view_scene(),first=first,last=last,camera=view[0],
                 arrow=items[2].property('value'),items=items,modes=_point_modes(items[3]),ds=ds)
     _point_context(opts)
     lease = (*_outliner_filter(),'CT_'+uuid.uuid4().hex) if quiet_outliner else None
-    window = _save_window(autosave_period,timeout if drag else len(goals)/fps)
+    duration = timeout if drag else len(goals)/fps+int(bool(timeline_window))
+    window = _save_window(autosave_period,duration)
     if not apply:
         return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0,
-                    quiet_outliner=quiet_outliner,save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
+                    quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,
+                    order='current' if drag else 'descending' if timeline_window else 'ascending',save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
     if window and window['state']!='clear':
         raise ValueError('Unconfirmed or conflicting autosave window. Inspect preview before starting')
     outside = LiveIK._outside(ds,first,last)
@@ -1545,7 +1641,7 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
         raise RuntimeError('Page changed during preparation')
     _point_context(opts)
     if window:
-        window = _save_window(autosave_period,timeout if drag else len(goals)/fps)
+        window = _save_window(autosave_period,duration)
         if window['state']!='clear':
             raise ValueError('Autosave window changed during preparation')
     start(initial,final,scrub=drag,fps=fps,timeout=timeout)
@@ -1555,23 +1651,40 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
                swap_wait=1.5/fps if pace_display else 0.,late=[],native=[],outside=outside,
                layout=layout,next_due=0.,**opts)
     run['report'].update(mode='point_drag' if drag else 'point_sequence',first=first,last_frame=last,
-                         quiet_outliner=quiet_outliner,save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
+                         quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,
+                         order='current' if drag else 'descending' if timeline_window else 'ascending',range_changes=0,
+                         save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
                          stall_count=0,worst_stalls=[],pace_display=pace_display,peak_error=0.,held_writes=0,
                          anchor=anchor,small_moves=0,fine_writes=0,alignment_fallbacks=0,requested=None if drag else len(goals))
     if drag:
         run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
         run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
-    if lease:
-        field,model,token = lease
-        try:
+    try:
+        if pipeline:
+            _prepare_display(run)
+        if timeline_window:
+            run['original_range'] = run['owned_range'] = _visible_range(run['view'].animation_boundary())
+        if lease:
+            field,model,token = lease
             if field.property('text')!='':
                 raise RuntimeError('Outliner changed during preparation')
             run['outliner'] = lease
             if not field.setProperty('text',token) or not _filter_matches(lease):
                 raise RuntimeError('Cannot isolate Outliner rows')
             _point_context(run)
-        except Exception:
-            if run is L._active:
-                L._close('start_failed')
-            raise
+        if timeline_window:
+            end = min(run['size']-1,last+(timeline_window//2 if drag else 1))
+            end = min(end,run['original_range'][1])
+            left = max(run['original_range'][0],end-timeline_window+1)
+            _move_range(run,left,min(run['original_range'][1],left+timeline_window-1))
+            run['report']['range_changes'] = int(run['owned_range']!=run['original_range'])
+            if not drag:
+                ds.set_current_frame(last)
+                run['frame'] = last
+                run['ready_at'] = _now()+1.
+                run['report']['state'] = 'preparing'
+    except Exception:
+        if run is L._active:
+            L._close('start_failed')
+        raise
     return status()

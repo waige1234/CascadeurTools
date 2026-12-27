@@ -160,7 +160,7 @@ def rig_drag(*,confirm=False,seconds=12):
 
 
 def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,autosave_period=None,
-               quiet_outliner=False):
+               quiet_outliner=False,timeline_window=0,pipeline=False):
     """Run an oblique three-axis gesture on an already selected, test-owned Quinn hand."""
     from .. import Scene
     h.guard()
@@ -173,12 +173,12 @@ def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,aut
     s.pop('probe_error',None)
     report = InteractiveIK.native_point(s['tip'],horizontal=(1,1,0),vertical=(-1,1,2),
                 scale=scale,depth_step=.35,timeout=seconds+15,autosave_period=autosave_period,
-                quiet_outliner=quiet_outliner,apply=True)
-    _gesture(s,w,s['test'],seconds,None,interval,circular)
+                quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,apply=True)
+    _gesture(s,w,s['test'],seconds,None,interval,circular,settle=1 if timeline_window else 0)
     return report
 
 
-def _gesture(s,w,page,seconds,link,interval=13,circular=False):
+def _gesture(s,w,page,seconds,link,interval=13,circular=False,settle=0):
     from time import perf_counter
     from PySide6.QtCore import Qt,QPoint,QTimer,QEvent
     from PySide6.QtGui import QGuiApplication,QMouseEvent,QWheelEvent
@@ -187,6 +187,7 @@ def _gesture(s,w,page,seconds,link,interval=13,circular=False):
     timer = QTimer(w)
     timer.setTimerType(Qt.PreciseTimer)
     s['scrub_timer'] = timer
+    ready = perf_counter()+settle
     start = None
     wheels = iter((.25,.55,.80,2))
     due = next(wheels)
@@ -198,6 +199,9 @@ def _gesture(s,w,page,seconds,link,interval=13,circular=False):
                     or L._active is not owner or InteractiveIK._proxy is not link):
                 return
             t = perf_counter()
+            if t<ready:
+                done = False
+                return
             press = start is None
             if press:
                 start = t
