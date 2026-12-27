@@ -557,6 +557,8 @@
 - `InteractiveIK.commit(token, first, *, interpolate=False, apply=False)` — Re-solve a finished take on existing destination keys. Preview unless explicitly applied.
 - `InteractiveIK.discard(token)` — Release the recorded target samples without writing keys.
 - `InteractiveIK.drag(points, *, horizontal=(1, 0, 0), vertical=(0, 1, 0), scale=0.02, fps=30, timeout=60, apply=False, depth_step=0.0, plain_proxy=False)` — Own one Alt+left gesture on the current keyed chain. Each accepted move edits one key.
+- `InteractiveIK.idle_probe(*, seconds=15, fps=30)` — Measure GUI timer gaps and main-thread CPU on the current visible page without moving its playhead.
+- `InteractiveIK.joint_ik(joints, *, targets=None, first=None, horizontal=(1, 0, 0), vertical=(0, 1, 0), scale=0.01, depth_step=0.35, fps=30, timeout=60, pace_display=True, apply=False)` — Preview or start two-bone drag or ordered world targets on a keyed FK skeleton without a control rig.
 - `InteractiveIK.level_channel(path, joints, first, last, *, cycles=1, fps=30)` — Prepare a single-use Windows UE level channel for an ordered display loop.
 - `InteractiveIK.pending()` — Return the in-memory take token, state and sample count, or None.
 - `InteractiveIK.proxy_capture(token)` — Freeze changed proxy keys in memory. Does not switch tabs or write to the character.

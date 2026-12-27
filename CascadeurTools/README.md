@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+已烘焙且无控制器绑定的 FK 蒙皮副本可用 InteractiveIK.joint_ik，先预检三关节链，明确授权后 apply=True。不可为提速直接拆除用户绑定。完成后核对 transactions、misses、cadence_ok、outside 与独立蒙皮验证。用 idle_probe 测空闲回调，测量时避免并行切页和文件传输。
+
 三维拖动显式设 depth_step。轻量链用 InteractiveIK.proxy_create → proxy_capture → 激活原页 → proxy_commit 预检，再经授权 apply=True。核对 state、peak_error、outside 与蒙皮，partial 或 unverified 先检查，禁止直接重试。proxy_forget 只解绑。每次重新查询页号，勿按旧索引关闭。分别报告独立事务、Qt 读回和换帧，不能据此推断硬件延迟。
 
 连续视口、拖动录制和 UE 关卡渲染先读 [InteractiveIK.md](InteractiveIK.md)。授权副本保持可见，检查 status、pending 和 lost_slots。预览不写键，录制后另行预检提交，丢样默认拒绝。drag 显式确认后按住即写当前键，检查 held_writes 和 peak_error。realtime 跳帧仅限本地预览。UE 仅独立可丢弃工程，核对世界类型、渲染变化和组件清理。

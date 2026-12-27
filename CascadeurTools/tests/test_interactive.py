@@ -214,3 +214,47 @@ class InteractiveTests(unittest.TestCase):
                     I.proxy_commit('id',apply=True)
             self.assertEqual(link['state'],'captured')
             submit.assert_not_called()
+
+    def test_stall_attribution(self):
+        report = dict(fps=30,shown=7,stall_count=0,worst_stalls=[])
+        I._stall(report,'native',1.,1.025,.021)
+        self.assertEqual(report['stall_count'],0)
+        for i in range(10):
+            I._stall(report,'between_callbacks',1.,1.56+.01*i,.003)
+        self.assertEqual(len(report['worst_stalls']),8)
+        self.assertEqual(report['stall_count'],10)
+        self.assertEqual(report['worst_stalls'][0],
+            dict(phase='between_callbacks',after=7,ms=650.,thread_cpu_ms=3.))
+
+    def test_joint_cadence(self):
+        r = dict(fps=30,shown=60,swapped=60,misses=0,over_budget=0,swaps=dict(fps=29.98))
+        self.assertTrue(I._cadence(r,'completed'))
+        for change in [dict(swapped=59),dict(misses=1),dict(over_budget=1),dict(long_swaps=1),
+                       dict(shown=1),dict(swaps=dict(fps=29.1))]:
+            self.assertFalse(I._cadence(dict(r,**change),'completed'))
+        self.assertFalse(I._cadence(r,'partial'))
+
+    def test_joint_options(self):
+        for kwargs in [dict(first=0),dict(targets=[]),dict(targets=[[1,2,3]]*2),
+                       dict(scale=math.inf),dict(depth_step=math.nan),dict(timeout=0),
+                       dict(pace_display=1),dict(apply=1)]:
+            with self.assertRaises(ValueError):
+                I.joint_ik(['arm','forearm','hand'],**kwargs)
+        for seconds in [True,math.nan,.1,301]:
+            with self.assertRaises(ValueError):
+                I.idle_probe(seconds=seconds)
+
+    @unittest.skipIf(L.g.np is None,'requires numpy')
+    def test_joint_swing(self):
+        g = L.g
+        a,b,c = map(g.vector,[[1,1,1],[1,2,1],[2,2,1]])
+        base = [(a,),(b,),(c,)]
+        for xyz in [[.8,.5,2.5],[1,1,2],[2,2,1]]:
+            target = g.vector(xyz)
+            mid,left,right = I._joint_solution(base,target)
+            self.assertLess(g.norm(a+left@(b-a)-mid),1e-8)
+            self.assertLess(g.norm(mid+right@(c-b)-target),1e-8)
+        with self.assertRaises(ValueError):
+            I._joint_solution(base,[2,1,10])
+        with self.assertRaises(ValueError):
+            I._joint_solution([(a,),(b,),(2*b-a,)],[2,1,1])

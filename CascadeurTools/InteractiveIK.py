@@ -51,6 +51,9 @@ def _finish(run,state):
     r = run['report']
     r.update(seeks=_timing(run['stamps']),swaps=_timing(run['swaps']),
              seek_ms=F._stats(run['cost']),ack_ms=F._stats(run['acks']))
+    if r.get('mode')=='idle_probe':
+        r['timer'] = r.pop('seeks')
+        r['ticks'] = r.pop('shown')
     if 'drag' in run:
         r['swap_notifications'] = len(run['swaps'])
         r['swapped'] = r['swap_notifications']
@@ -58,6 +61,28 @@ def _finish(run,state):
         r['input_swap_ms'] = F._stats(run['swap_ms'])
         r['edit_ms'] = r.pop('seek_ms')
         r['readbacks'] = r.pop('seeks')
+    if 'native' in run:
+        r['swapped'] = len(run['swaps'])
+        r.update(native_ms=F._stats(run['native']),transactions=len(run['native']),
+                 swap_notifications=len(run['swaps']),
+                 over_budget=sum(ms>1000/r['fps'] for ms in run['cost']))
+        if 'drag' not in run:
+            r['edit_ms'] = r.pop('seek_ms')
+            r['readbacks'] = r.pop('seeks')
+        r['late_ms'] = F._stats(run['late'])
+        r['elapsed_ms'] = round(1000*(run['stamps'][-1]-run['begin']),3) if run['stamps'] else 0.
+        if state=='completed':
+            try:
+                if run['outside']:
+                    r['outside'] = LiveIK._verify_outside(run['outside'])
+                    if not r['outside']['ok']:
+                        state = 'partial'
+                if any(_joint_sig(_joint_input(run['ds'],run['refs'],f))!=sig
+                       for f,sig in run['expected'].items()):
+                    state = 'partial'
+            except Exception as exc:
+                r['error'] = str(exc)[:240]
+                state = 'unverified'
     if 'take' in run:
         r.update(solve_ms=F._stats(run['solve']),recorded=len(run['take']['goals']))
         if state=='completed' and r['lost_slots']:
@@ -67,6 +92,8 @@ def _finish(run,state):
         state = 'degraded'
     if r['swaps']:
         r['long_swaps'] = sum((b-a)>1.5/r['fps'] for a,b in zip(run['swaps'],run['swaps'][1:]))
+    if 'native' in run:
+        r['cadence_ok'] = _cadence(r,state)
     L._close(state)
 
 
@@ -180,6 +207,8 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
 
     def swapped():
         if run is L._active and r['swapped']<r['shown']:
+            if 'native' in run and run['swaps']:
+                _stall(r,'swap_interval',run['swaps'][-1],_now())
             run['swaps'].append(_now())
             r['swapped'] = r['shown']
             if 'drag' in run and run.get('event_time') is not None:
@@ -752,3 +781,316 @@ def proxy_forget(token):
         raise ValueError('Expected an idle linked session')
     _proxy = None
     return dict(released=True)
+
+
+def _joint_input(ds,refs,f):
+    """Resolve again on each frame. A native data ID cannot outlive its scene layout."""
+    from . import Controller, Animation, Actions
+    bv,lv = ds.behaviour_viewer(),ds.layers_viewer()
+    if (bv.get_behaviours('RigInfo') or bv.get_behaviours('AnimationInfo') or
+            Animation.additive_layers(ds)['count'] or Actions.ik_settings()['ExperimentalIkSolve']):
+        raise ValueError('Use an unrigged FK copy without additive layers or experimental IK')
+    lookup = {str(o):o for o in ds.model_viewer().get_objects()}
+    if any(k not in lookup for k in refs):
+        raise ValueError('Joint was removed')
+    bones = [lookup[k] for k in refs]
+    rows = []
+    for i,o in enumerate(bones):
+        if not Actions._has(bv,o,'Joint'):
+            raise ValueError('Expected three consecutive joints')
+        if i and bv.get_behaviour_object(bv.get_behaviour_by_name(o,'Basic'),'parent')!=bones[i-1]:
+            raise ValueError('Joint hierarchy changed or nonconsecutive joints')
+        if i<2:
+            layer = lv.layer(lv.layer_id_by_obj_id(o))
+            if layer.is_locked or not layer.is_key(f):
+                raise ValueError('Bake and unlock both rotation tracks')
+            zones = _core.csc().layers.CyclesViewer(layer)
+            if zones.is_pos_in_active_cycle_zone(f) or zones.is_pos_in_inactive_cycle_zone(f):
+                raise ValueError('Cycle on driven frame')
+            del zones
+            if any(Controller.locks(o,f,ds)['rotate'] or ()):
+                raise ValueError('Joint rotation locked')
+        def channel(key):
+            return Pose._data_id(ds,o,'Transform',key)
+        scale = Pose._read_value(ds,channel('local_scale'),f).reshape(3)
+        if not min(scale)>0 or not max(scale)-min(scale)<1.e-5:
+            raise ValueError('Use positive uniform joint scale')
+        pos = Pose._read_value(ds,channel('global_position'),f)
+        global_rot = Pose._read_value(ds,channel('global_rotation'),f)
+        local = channel('local_rotation')
+        if i<2 and Pose._is_static(ds,local):
+            raise ValueError('Need animated local rotations')
+        rows.append((L.g.vector(pos.reshape(3)),global_rot,Pose._read_value(ds,local,f),local))
+    return rows
+
+
+def _joint_sig(rows):
+    return tuple((tuple(pos),tuple(Pose._quaternion(rot)),tuple(Pose._quaternion(local)),str(data))
+                 for pos,rot,local,data in rows)
+
+
+def _joint_solution(base,goal):
+    """Two shortest swing rotations with the original bend transported along the reach axis."""
+    g = L.g
+    a,b,c = [row[0] for row in base]
+    lengths = [g.norm(b-a),g.norm(c-b)]
+    if min(lengths)<1e-6:
+        raise ValueError('Degenerate bones')
+    target,_ = g.target_in_shell([a,b,c],lengths,g.vector(goal),'error')
+    turn = g.align(c-a,target-a)
+    guide = a+turn@(b-a)
+    if g.norm(g.radial(guide-a,g.unit(target-a)))<1e-6:
+        raise ValueError('Start with a bent limb')
+    _,middle,_ = g.two_bone([a,guide,c],lengths,target)
+    return middle,g.align(b-a,middle-a),g.align(c-b,target-middle)
+
+
+def _joint_rotations(base,goal):
+    from . import Retarget
+    mid,left,right = _joint_solution(base,goal)
+    a = Retarget._rot(left)*base[0][1]
+    b = Retarget._rot(right)*base[1][1]
+    return mid,(base[0][2]*base[0][1].inverse()*a,a.inverse()*b)
+
+
+def _joint_edit(run,f,goal):
+    ds = run['ds']
+    rows = _joint_input(ds,run['refs'],f)
+    if _joint_sig(rows)!=run['expected'][f]:
+        raise ValueError('Joint changed or undone')
+    base = run['base'][f]
+    mid,rot = _joint_rotations(base,goal) if 'drag' in run else run['planned'][f]
+    def residual(values):
+        return max(math.dist(values[i][0],p) for i,p in enumerate((base[0][0],mid,goal)))
+    if residual(rows)>.0001:
+        def write(model,update,su):
+            editor = model.data_editor()
+            for row,value in zip(rows,rot):
+                editor.set_data_value(row[3],f,value)
+            su.run_update({rows[0][3],rows[1][3]},f)
+        t = _now()
+        cpu = time.thread_time()
+        _core.edit('Two-bone joint IK',write,ds)
+        end = _now()
+        _stall(run['report'],'native',t,end,time.thread_time()-cpu)
+        run['native'].append((end-t)*1000)
+        run['report']['writes'] += 1
+        run['report']['held_writes'] += int(run['held'])
+        rows = _joint_input(ds,run['refs'],f)
+    if L._layout(ds)!=run['layout']:
+        raise RuntimeError('Unexpected change in key layout')
+    run['expected'][f] = _joint_sig(rows)
+    r = run['report']
+    r.update(actual=rows[2][0].tolist(),goal=goal,peak_error=max(r['peak_error'],residual(rows)))
+    return r['peak_error']<=.001
+
+
+def _joint_tick(run):
+    if run is not L._active or run['running']:
+        return
+    run['running'] = True
+    ds,r = run['ds'],run['report']
+    now,cpu = _heartbeat(run)
+    try:
+        if now>=run['deadline']:
+            return _finish(run,'timeout')
+        if run.get('cancel'):
+            return _finish(run,'interrupted')
+        if 'released_done' in run:
+            if (_core.view_scene()!=run['view'] or run['view'].get_path_name()!=run['path']
+                    or ds.get_current_frame()!=run['frame'] or L._layout(ds)!=run['layout']):
+                return _finish(run,'context_changed')
+            if r['swapped']==r['shown']:
+                return _finish(run,'completed')
+            if now-run['stamps'][-1]>.5:
+                return _finish(run,'unconfirmed_display')
+            return
+        drag = 'drag' in run
+        if drag and run['requested'] is None:
+            return
+        if now<run['next_due'] and 'released' not in run:
+            return
+        if (r['swapped']<r['shown'] and now-run['stamps'][-1]<run['swap_wait']):
+            return
+        if not run['stamps']:
+            run['begin'] = now
+        busy = L._busy()
+        if (not run['window'].isExposed() or _core.domain_scene()!=ds or run['view']!=_core.view_scene()
+                or run['view'].get_path_name()!=run['path'] or ds.get_current_frame()!=run['frame']
+                or ds.data_viewer().get_animation_size()!=run['size'] or Workflow.active()
+                or LiveLinkPlayback.status()['active'] or L._layout(ds)!=run['layout']
+                or (busy and not (busy=='dragging' and run['held']))):
+            return _finish(run,'context_changed')
+        f = r['first']
+        if drag:
+            pos,received,depth = run['requested']
+            run['requested'] = None
+            goal = _point(r['anchor'],run['axes'],run['scale'],run['press'],pos,depth)
+        else:
+            i = r['shown']
+            f += i
+            goal = run['goals'][i]
+            if i and _joint_sig(_joint_input(ds,run['refs'],f-1))!=run['expected'][f-1]:
+                raise ValueError('Previous frame edited or undone')
+            ds.set_current_frame(f)
+            if run is not L._active:
+                return
+            if ds.get_current_frame()!=f or L._busy() or _core.domain_scene()!=ds:
+                return _finish(run,'context_changed')
+            run['frame'] = f
+        if run.get('cancel') or _now()>=run['deadline']:
+            return _finish(run,'interrupted')
+        if not _joint_edit(run,f,goal):
+            return _finish(run,'partial')
+        if run is not L._active:
+            return
+        end = _now()
+        run['stamps'].append(end)
+        run['cost'].append((end-now)*1000)
+        r.update(state='dragging' if drag else 'writing',shown=r['shown']+1,last=f)
+        if drag:
+            run['event_time'] = received
+            run['input_ms'].append((end-received)*1000)
+            run['next_due'] = max(now-.003,run['next_due'])+1/r['fps']
+            run['late'].append(max(0.,1000*(end-received-1/r['fps'])))
+            r['misses'] += int(end-received>1/r['fps'])
+            if 'released' in run and run['requested'] is None:
+                r['release_readback_ms'] = (end-run['released'])*1000
+                run['released_done'] = True
+        else:
+            if not i:
+                run['origin'] = now
+            run['next_due'] = run['origin']+r['shown']/r['fps']
+            run['late'].append(max(0.,1000*(end-run['next_due'])))
+            r['misses'] += int(end>run['next_due'])
+            if r['shown']==len(run['goals']):
+                run['released_done'] = True
+        run['window'].update()
+    except Exception as exc:
+        if run is L._active:
+            r['error'] = str(exc)[:240]
+            _finish(run,'error')
+    finally:
+        if run is L._active:
+            _return_tick(run,now,cpu)
+            run['running'] = False
+
+
+def joint_ik(joints,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
+             scale=.01,depth_step=.35,fps=30,timeout=60,pace_display=True,apply=False):
+    """Preview or start two-bone drag or ordered world targets on a keyed FK skeleton without a control rig."""
+    from . import Skeleton
+    drag = targets is None
+    if (type(apply)!=bool or type(pace_display)!=bool or _take is not None or _proxy is not None
+            or not isinstance(joints,(list,tuple)) or len(joints)!=3
+            or type(scale) not in (int,float) or not 0<scale<=10
+            or type(depth_step) not in (int,float) or not 0<=depth_step<=100
+            or type(timeout) not in (int,float) or not 1<=timeout<=3600
+            or (drag and first is not None) or (not drag and (first is None
+                or not isinstance(targets,(list,tuple)) or not 2<=len(targets)<=900))):
+        raise ValueError('Use three joints, a current-frame gesture or 2..900 consecutive targets and first')
+    axes = _plane(horizontal,vertical)
+    F._guard()
+    ds = _core.domain_scene()
+    first = Pose._frame(first,ds)
+    last = first if drag else Pose._frame(first+len(targets)-1,ds)
+    initial,final = (max(0,first-1),max(1,first)) if drag else (first,last)
+    _length(initial,final,1,fps)
+    Pose._frame(final,ds)
+    refs = [str(o) for o in Skeleton.resolve_many(joints,ds)]
+    if len(refs)!=3:
+        raise ValueError('Use three distinct joints')
+    frames = range(first,last+1)
+    base = {f:_joint_input(ds,refs,f) for f in frames}
+    goals = [] if drag else [L.g.vector(v).tolist() for v in targets]
+    anchor = base[first][-1][0].tolist()
+    planned = {f:_joint_rotations(base[f],goal) for f,goal in zip(frames,[anchor] if drag else goals)}
+    if not apply:
+        return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0)
+    outside = LiveIK._outside(ds,first,last)
+    expected = {f:_joint_sig(row) for f,row in base.items()}
+    layout = L._layout(ds)
+    start(initial,final,scrub=drag,fps=fps,timeout=timeout)
+    run = L._active
+    run['timer'].setInterval(1)
+    run.update(tick=_joint_tick,refs=refs,frame=ds.get_current_frame(),base=base,goals=goals,
+               planned=planned,swap_wait=1.5/fps if pace_display else 0.,late=[],
+               expected=expected,native=[],outside=outside,layout=layout,next_due=0.)
+    run['report'].update(mode='joint_drag' if drag else 'joint_sequence',first=first,last_frame=last,
+                         stall_count=0,worst_stalls=[],pace_display=pace_display,peak_error=0.,held_writes=0,anchor=anchor,
+                         requested=None if drag else len(goals))
+    if drag:
+        run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
+        run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
+    return status()
+
+
+def _cadence(r,state):
+    return bool(state=='completed' and r['shown']>=2 and not r['misses']
+                and not r['over_budget'] and not r.get('long_swaps')
+                and r['swapped']==r['shown'] and r['swaps']['fps']>=r['fps']*.99)
+
+
+def _stall(report,phase,start,end,cpu_seconds=None):
+    elapsed = end-start
+    if elapsed <= 1.5/report['fps']:
+        return
+    entry = dict(phase=phase,after=report['shown'],ms=round(elapsed*1000,3))
+    if cpu_seconds is not None:
+        entry['thread_cpu_ms'] = round(max(0.,cpu_seconds)*1000,3)
+    report['stall_count'] += 1
+    report['worst_stalls'] = sorted(report['worst_stalls']+[entry],
+                                    key=lambda row:row['ms'],reverse=True)[:8]
+
+
+def _heartbeat(run):
+    now,cpu = _now(),time.thread_time()
+    if 'returned' in run:
+        _stall(run['report'],'between_callbacks',run['returned'],now,cpu-run['cpu'])
+    return now,cpu
+
+
+def _return_tick(run,start,cpu):
+    run['returned'],run['cpu'] = _now(),time.thread_time()
+    _stall(run['report'],'callback',start,run['returned'],run['cpu']-cpu)
+
+
+def _idle_tick(run):
+    if run is not L._active or run['running']:
+        return
+    run['running'] = True
+    now,cpu = _heartbeat(run)
+    try:
+        if run['view']!=_core.view_scene() or run['ds']!=_core.domain_scene():
+            return _finish(run,'context_changed')
+        if now>=run['deadline']:
+            return _finish(run,'completed')
+        run['stamps'].append(now)
+        run['report']['shown'] += 1
+    except Exception as exc:
+        if run is L._active:
+            run['report']['error'] = str(exc)[:240]
+            _finish(run,'error')
+    finally:
+        if run is L._active:
+            _return_tick(run,now,cpu)
+            run['running'] = False
+
+
+def idle_probe(*,seconds=15,fps=30):
+    """Measure GUI timer gaps and main-thread CPU on the current visible page without moving its playhead."""
+    if type(seconds) not in (float,int) or not 1<=seconds<=300:
+        raise ValueError('Use a 1..300 second observation')
+    _length(0,1,1,fps)
+    from PySide6.QtCore import Qt
+    F._guard()
+    if not _host._window().isExposed():
+        raise RuntimeError('Show the Cascadeur viewport first')
+    report = dict(active=True,mode='idle_probe',state='observing',fps=fps,shown=0,
+                  stall_count=0,worst_stalls=[],writes=0)
+    run = dict(display=True,view=_core.view_scene(),ds=_core.domain_scene(),report=report,
+               tick=_idle_tick,paused=False,running=False,subscriptions=[],deadline=_now()+seconds,
+               stamps=[],swaps=[],cost=[],acks=[])
+    L._arm(run,10)
+    run['timer'].setTimerType(Qt.TimerType.PreciseTimer)
+    return status()

@@ -110,9 +110,6 @@ def free_drag(*,confirm=False,depth=False,spatial=False):
 
 def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
     """Drive a sustained Qt XYZ gesture on a disposable Quinn proxy only."""
-    from time import perf_counter
-    from PySide6.QtCore import Qt,QPoint,QTimer,QEvent
-    from PySide6.QtGui import QGuiApplication,QMouseEvent,QWheelEvent
     from .. import _core
     s,w = h._state,_host._window()
     info = InteractiveIK.proxy_status()
@@ -126,6 +123,32 @@ def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
     s.pop('probe_error',None)
     report = InteractiveIK.drag(info['points'],scale=.01,depth_step=.35,
                                 plain_proxy=True,timeout=seconds+10,apply=True,**axes)
+    _gesture(s,w,link['proxy'],seconds,link)
+    return report
+
+
+def joint_drag(*,confirm=False,seconds=8,oblique=True):
+    '''Inject a three-axis gesture on a verified, test-owned FK Quinn copy.'''
+    h.guard()
+    s,w = h._state,_host._window()
+    if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or w.width()<980
+            or w.height()<600 or 'scrub_timer' in s or not 2<=seconds<=30
+            or not s.get('full',{}).get('audit',{}).get('matched')):
+        raise ValueError('Prepare a test-owned Quinn FK copy')
+    axes = dict(horizontal=(1,1,0),vertical=(-1,1,2)) if oblique else {}
+    s.pop('probe_error',None)
+    report = InteractiveIK.joint_ik(['upperarm_l','lowerarm_l','hand_l'],apply=True,
+                                    timeout=seconds+10,**axes)
+    _gesture(s,w,s['test'],seconds,None)
+    return report
+
+
+def _gesture(s,w,page,seconds,link):
+    from time import perf_counter
+    from PySide6.QtCore import Qt,QPoint,QTimer,QEvent
+    from PySide6.QtGui import QGuiApplication,QMouseEvent,QWheelEvent
+    from .. import _core, IKConstraints as L
+    owner = L._active
     timer = QTimer(w)
     timer.setTimerType(Qt.PreciseTimer)
     s['scrub_timer'] = timer
@@ -136,8 +159,8 @@ def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
         nonlocal start,due
         done = True
         try:
-            if (not w.isExposed() or _core.view_scene()!=link['proxy']
-                    or not InteractiveIK.status()['active'] or InteractiveIK._proxy is not link):
+            if (not w.isExposed() or _core.view_scene()!=page
+                    or L._active is not owner or InteractiveIK._proxy is not link):
                 return
             t = perf_counter()
             press = start is None
@@ -148,6 +171,8 @@ def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
             kind = (QEvent.MouseButtonPress if press else
                     QEvent.MouseButtonRelease if u==1. else QEvent.MouseMove)
             mod = Qt.ShiftModifier if .31<u<.47 else Qt.NoModifier
+            if link is None:
+                mod |= Qt.AltModifier
             event = QMouseEvent(kind,p,w.mapToGlobal(p),
                     Qt.NoButton if kind==QEvent.MouseMove else Qt.LeftButton,
                     Qt.NoButton if u==1. else Qt.LeftButton,mod)
@@ -165,8 +190,7 @@ def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
                 timer.stop()
                 timer.deleteLater()
                 s.pop('scrub_timer',None)
-                if ('probe_error' in s or _core.view_scene()!=link['proxy']) and InteractiveIK.status().get('mode')=='drag':
+                if ('probe_error' in s or _core.view_scene()!=page) and L._active is owner:
                     InteractiveIK.stop()
     timer.timeout.connect(tick)
     timer.start(13)
-    return report
