@@ -62,13 +62,33 @@ class _Sender:
         return {k:M.convert(struct.unpack_from('<3d',self.buf,64+self.packet.size+24*i),
                             peer=self.data['peer'],inverse=True)['position'] for i,k in enumerate(names)}
 
-    def send(self,index,flat):
-        if index!=self.sent+1 or _read(self.buf,8):
+    pending = None
+
+    def post(self,index,flat):
+        if self.pending or index!=self.sent+1 or index>self.count or _read(self.buf,8):
             raise ValueError('Out of order or stopped')
         started = time.perf_counter()
         self.packet.pack_into(self.buf,64,*flat)
         _put(self.buf,0,index)
+        self.pending = index,started
+
+    def poll(self):
+        index,started = self.pending
+        if _read(self.buf,8):
+            raise RuntimeError('Peer aborted the stream')
+        if time.perf_counter()-started>2:
+            raise TimeoutError('No timely editor response')
+        if _read(self.buf,4)!=index:
+            return None
+        self.pending = None
+        self.sent = index
+        return (time.perf_counter()-started)*1000
+
+    def send(self,index,flat):
+        self.post(index,flat)
+        _,started = self.pending
         _wait(self.buf,index,4,started+.2)
+        self.pending = None
         self.sent = index
         return (time.perf_counter()-started)*1000
 
@@ -161,6 +181,12 @@ class _Unreal:
         if len(values)!=2 or not 0<values[0]<192*192:
             raise RuntimeError('Missing isolated UE level depth pixels: '+str(values))
         return dict(pixels=values[0],depth_crc=values[1])
+
+    def color(self):
+        values = list(self.u.CTSkinLibrary.render_color_preview(self.preview))
+        if len(values)!=4 or not 0<values[0]<192*192 or values[1]<=0 or values[2]<1:
+            raise RuntimeError('Missing lit RGB pixels or incomplete mesh materials: '+str(values))
+        return dict(pixels=values[0],colored=values[1],slots=values[2],color_crc=values[3])
 
     def skin(self):
         points = self.u.CTSkinLibrary.sample_skin(self.preview,self.stride)
@@ -358,3 +384,111 @@ def receive_level(path,session,mesh,world,*,stride=96,timeout=60,confirm=False):
     result['removed'] = True
     M._publish(root/'result.json',dict(session=session,**result))
     return result
+
+def receive_color(path,session,mesh,world,*,pie=False,stride=96,timeout=60,confirm=False):
+    """Arm a single-use, nonblocking UE editor or PIE receiver. Retain the returned handle."""
+    if (confirm is not True or type(pie)!=bool or type(stride)!=int or not 1<=stride<=4096
+            or type(timeout) not in (int,float) or not 1<=timeout<=300):
+        raise ValueError('Confirm an isolated visible world, mode and bounded settings')
+    root,data,bind = _contract(path,session)
+    if data['peer']!='unreal' or not bind.get('level') or data['targets'] or data['first']!=0:
+        raise ValueError('Expected an ordered one-way level stream')
+    import unreal as u
+    editor = u.get_editor_subsystem(u.UnrealEditorSubsystem)
+    level = u.get_editor_subsystem(u.LevelEditorSubsystem)
+
+    def current():
+        return (world and level.is_in_play_in_editor()==pie and
+                world==(editor.get_game_world() if pie else editor.get_editor_world()))
+
+    if not current():
+        raise ValueError('Wrong active world or PIE state')
+    lib = u.CTSkinLibrary
+    ticket = uuid.uuid4().hex
+    contract = M._digest([data,bind])
+    packet = struct.Struct('<%dd'%(7*len(data['joints'])))
+    samples = []
+    report = dict(session=session,pie=pie,state='waiting',removed=False,frames=0,samples=samples)
+    buf = callback = None
+    done = False
+    p = lib.begin_color_preview(world,mesh)
+    if not p:
+        raise RuntimeError('Could not create color preview')
+
+    def finish(state,error=None):
+        nonlocal done
+        if done:
+            return
+        done = True
+        report['state'] = state
+        if error:
+            report['error'] = str(error)[:300]
+        try:
+            if buf is not None:
+                if state!='completed':
+                    _put(buf,8,2)
+                buf.close()
+            if callback is not None:
+                u.unregister_slate_post_tick_callback(callback)
+        finally:
+            try:
+                report['removed'] = bool(lib.end_level_preview(p))
+            except Exception as exc:
+                report['cleanup_error'] = str(exc)[:300]
+            if not report['removed']:
+                report['state'] = 'check_cleanup'
+        if callback is not None and state!='startup_failed':
+            M._publish(root/'result.json',report)
+
+    def tick(dt):
+        nonlocal deadline
+        if done:
+            return
+        try:
+            if not current() or _read(buf,8):
+                return finish('interrupted')
+            i = len(samples)+1
+            if i>data['last']+1:
+                return finish('completed')
+            if time.perf_counter()>deadline:
+                return finish('timeout')
+            if _read(buf,0)==i-1:
+                return
+            if _read(buf,0)!=i:
+                raise RuntimeError('Out of order')
+            start = time.perf_counter()
+            values = _pose(packet.unpack_from(buf,64),data['joints'],'unreal')
+            expected,actual,skin = rig.apply(values)
+            err = M._compare(expected,actual,'unreal')
+            delta = max(math.dist(a,b) for a,b in zip(rig.previous,skin))
+            if (err['position']>.01 or err['rotation']>.01 or not math.isfinite(delta)
+                    or not all(math.isfinite(x) for v in skin for x in v)):
+                raise RuntimeError('Bad skin or bone readback')
+            rig.previous = skin
+            # The first capture after binding may use the previous render state.
+            if not samples:
+                rig.color()
+            color = rig.color()
+            if _read(buf,8) or _read(buf,0)!=i:
+                return finish('interrupted')
+            samples.append(dict(frame=i-1,skin_step_cm=delta,**err,**color,
+                                processing_ms=(time.perf_counter()-start)*1000))
+            report.update(frames=i,state='receiving')
+            deadline = time.perf_counter()+2
+            _put(buf,4,i)
+        except Exception as exc:
+            finish('error',exc)
+
+    try:
+        rig = _Unreal(mesh,_rows(data,bind),stride,p)
+        rig.previous = rig.base
+        report.update(joints=len(rig.names),vertices=rig.vertices,warmup=rig.color())
+        buf = _map(ticket,packet,[])
+        buf[16:48] = bytes.fromhex(contract)
+        deadline = time.perf_counter()+timeout
+        callback = u.register_slate_post_tick_callback(tick)
+        M._publish(root/'ready.json',dict(ticket=ticket,contract=contract))
+    except BaseException:
+        finish('startup_failed')
+        raise
+    return dict(report=report,stop=lambda:finish('stopped'))

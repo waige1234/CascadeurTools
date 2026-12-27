@@ -52,3 +52,51 @@ def probe(*,record=False,confirm=False):
     timer.timeout.connect(tick)
     timer.start(27)
     return result
+
+
+def free_drag(*,confirm=False,depth=False):
+    """Trace a two-axis gesture in a disposable visible Quinn copy."""
+    from PySide6.QtCore import Qt,QPoint,QTimer
+    from PySide6.QtTest import QTest
+    h.guard()
+    s,w = h._state,_host._window()
+    if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or
+            w.width()<980 or w.height()<600 or 'scrub_timer' in s):
+        raise ValueError('Check visible Quinn window')
+    result = InteractiveIK.drag(s['hand']['args']['points'],scale=.012,
+        vertical=(0,0,1) if depth else (0,1,0),timeout=30,apply=True)
+    timer = QTimer(w)
+    timer.setTimerType(Qt.PreciseTimer)
+    s['scrub_timer'] = timer
+    step = 0
+    held = False
+    def tick():
+        nonlocal step,held
+        p = QPoint(500+round(105*math.sin(.22*step)),350+round(82*math.sin(.31*step)))
+        try:
+            h.guard()
+            if not w.isExposed() or not InteractiveIK.status()['active']:
+                step = 46
+                return
+            if not step:
+                held = True
+                QTest.mousePress(w,Qt.LeftButton,Qt.AltModifier,p,1)
+            elif step<45:
+                QTest.mouseMove(w,p,1)
+            else:
+                held = False
+                QTest.mouseRelease(w,Qt.LeftButton,Qt.AltModifier,p,1)
+            step += 1
+        except Exception:
+            step = 46
+            raise
+        finally:
+            if step>=46:
+                timer.stop()
+                timer.deleteLater()
+                s.pop('scrub_timer',None)
+                if held:
+                    QTest.mouseRelease(w,Qt.LeftButton,Qt.AltModifier,p,1)
+    timer.timeout.connect(tick)
+    timer.start(24)
+    return result

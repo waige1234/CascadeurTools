@@ -94,3 +94,65 @@ class InteractiveTests(unittest.TestCase):
             with self.assertRaises(RuntimeError) as ctx:
                 _core.edit('IK constraints',lambda:None)
             self.assertNotIsInstance(ctx.exception,_core.EditOccupied)
+
+    def test_drag_axes(self):
+        axes = I._plane([2,0,0],[0,0,-3])
+        self.assertEqual(I._point([1,2,3],axes,.5,(3,5),(5,1)),[2,2,1])
+        for bad in ([1,0,1],[0,0,0],[0,math.nan,0],[1,True,0],None):
+            with self.assertRaises(ValueError):
+                I._plane((1,0,0),bad)
+        with self.assertRaises(ValueError):
+            I.drag(['arm','elbow'])
+        with self.assertRaises(ValueError):
+            I.drag([],apply=True,scale=math.inf)
+
+    def test_preview_does_not_skip_an_export(self):
+        for kwargs in [dict(scrub=True),dict(channel='x',session='s')]:
+            with self.assertRaises(ValueError):
+                I.start(1,32,realtime=True,**kwargs)
+        with patch.object(L,'_close') as close:
+            I._finish(dict(report=dict(fps=30,skipped=2),stamps=[],cost=[],acks=[],swaps=[]),'completed')
+            close.assert_called_once_with('degraded')
+
+    def test_drag_cancel_before_commit(self):
+        run = dict(running=False,report={},ds=None,deadline=math.inf,cancel=True)
+        with patch.object(L,'_active',run),patch.object(I,'_finish') as close,patch.object(L,'_run') as write:
+            I._drag_tick(run)
+            close.assert_called_once_with(run,'interrupted')
+            write.assert_not_called()
+
+    def test_async_confirmation(self):
+        import struct
+        sender = R._Sender.__new__(R._Sender)
+        sender.buf = bytearray(72)
+        sender.sent,sender.count = 0,2
+        sender.packet = struct.Struct('<d')
+        sender.post(1,[5])
+        self.assertIsNone(sender.poll())
+        with self.assertRaises(ValueError):
+            sender.post(2,[6])
+        self.assertEqual(sender.packet.unpack_from(sender.buf,64),(5,))
+        R._put(sender.buf,4,1)
+        self.assertGreaterEqual(sender.poll(),0)
+        self.assertEqual(sender.sent,1)
+        sender.post(2,[6])
+        with patch.object(R.time,'perf_counter',return_value=sender.pending[1]+3):
+            with self.assertRaises(TimeoutError):
+                sender.poll()
+        R._put(sender.buf,8,2)
+        with self.assertRaises(RuntimeError):
+            sender.poll()
+
+    def test_color_readback(self):
+        from unittest.mock import Mock
+        with self.assertRaises(ValueError):
+            R.receive_color(None,None,None,None)
+        rig = R._Unreal.__new__(R._Unreal)
+        rig.preview,rig.u = object(),Mock()
+        render = rig.u.CTSkinLibrary.render_color_preview
+        for bad in ([],[5,0,2,3],[0,1,1,3],[12,5,0,4]):
+            render.return_value = bad
+            with self.assertRaises(RuntimeError):
+                rig.color()
+        render.return_value = [1234,45,2,17]
+        self.assertEqual(rig.color()['color_crc'],17)

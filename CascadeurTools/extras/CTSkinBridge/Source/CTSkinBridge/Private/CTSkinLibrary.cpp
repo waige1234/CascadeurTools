@@ -11,6 +11,9 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Misc/Crc.h"
+#include "Components/PointLightComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
 
 IMPLEMENT_MODULE(FDefaultModuleImpl, CTSkinBridge)
 
@@ -74,9 +77,10 @@ TArray<FVector> UCTSkinLibrary::SampleSkin(UPoseableMeshComponent* Preview, int3
     return Result;
 }
 
-UPoseableMeshComponent* UCTSkinLibrary::BeginLevelPreview(UWorld* World, USkeletalMesh* Mesh)
+static UPoseableMeshComponent* BeginPreview(UWorld* World, USkeletalMesh* Mesh, bool Color)
 {
-    if (!IsInGameThread() || !IsValid(World) || World->WorldType != EWorldType::Editor ||
+    if (!IsInGameThread() || !IsValid(World) || (World->WorldType != EWorldType::Editor &&
+        !(Color && World->WorldType == EWorldType::PIE)) ||
         !World->Scene || !FApp::CanEverRender() || Owner.IsValid() || !IsValid(Mesh)) return nullptr;
     if (Mesh->IsCompiling())
     {
@@ -105,13 +109,28 @@ UPoseableMeshComponent* UCTSkinLibrary::BeginLevelPreview(UWorld* World, USkelet
     C->bCaptureEveryFrame = false;
     C->bCaptureOnMovement = false;
     C->bAlwaysPersistRenderingState = true;
-    C->CaptureSource = SCS_SceneDepth;
+    C->CaptureSource = Color ? SCS_FinalColorLDR : SCS_SceneDepth;
+    if (Color)
+    {
+        C->ShowFlags.SetTemporalAA(false);
+        C->ShowFlags.SetMotionBlur(false);
+        C->PostProcessSettings.bOverride_AutoExposureMinBrightness = true;
+        C->PostProcessSettings.bOverride_AutoExposureMaxBrightness = true;
+        C->PostProcessSettings.AutoExposureMinBrightness = 1;
+        C->PostProcessSettings.AutoExposureMaxBrightness = 1;
+        auto* Light = NewObject<UPointLightComponent>(Actor, NAME_None, RF_Transient);
+        Light->SetMobility(EComponentMobility::Movable);
+        Light->SetCastShadows(false);
+        Light->SetWorldLocation(FVector(80,220,220));
+        Light->SetIntensity(4500);
+        Light->RegisterComponent();
+    }
     C->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
     C->ShowOnlyComponent(P);
     C->FOVAngle = 40.0f;
     C->SetWorldLocationAndRotation(FVector(0,300,90), FRotator(0,-90,0));
     auto* Target = NewObject<UTextureRenderTarget2D>(C, NAME_None, RF_Transient);
-    Target->InitCustomFormat(192,192,PF_R32_FLOAT,true);
+    Target->InitCustomFormat(192,192,Color ? PF_B8G8R8A8 : PF_R32_FLOAT,!Color);
     Target->UpdateResourceImmediate(true);
     C->TextureTarget = Target;
     C->RegisterComponent();
@@ -121,10 +140,64 @@ UPoseableMeshComponent* UCTSkinLibrary::BeginLevelPreview(UWorld* World, USkelet
     return P;
 }
 
+UPoseableMeshComponent* UCTSkinLibrary::BeginLevelPreview(UWorld* World, USkeletalMesh* Mesh)
+{
+    return BeginPreview(World, Mesh, false);
+}
+
+UPoseableMeshComponent* UCTSkinLibrary::BeginColorPreview(UWorld* World, USkeletalMesh* Mesh)
+{
+    if (!IsInGameThread() || !IsValid(Mesh) || !IsValid(World) || Owner.IsValid() ||
+        (World->WorldType!=EWorldType::Editor && World->WorldType!=EWorldType::PIE) ||
+        !World->Scene || !FApp::CanEverRender()) return nullptr;
+    if (Mesh->IsCompiling())
+    {
+        USkinnedAsset* Pending[] = {Mesh};
+        FSkinnedAssetCompilingManager::Get().FinishCompilation(Pending);
+    }
+    if (Mesh->IsCompiling()) return nullptr;
+    for (const auto& Slot : Mesh->GetMaterials())
+    {
+        UMaterialInterface* Mat = Slot.MaterialInterface;
+        if (!IsValid(Mat)) return nullptr;
+        Mat->EnsureIsComplete();
+    }
+    return BeginPreview(World, Mesh, true);
+}
+
+TArray<int32> UCTSkinLibrary::RenderColorPreview(UPoseableMeshComponent* P)
+{
+    if (!IsInGameThread() || !IsPreview(P) || !Camera->IsRegistered() ||
+        !IsValid(Camera->TextureTarget) || Camera->CaptureSource != SCS_FinalColorLDR ||
+        !P->GetWorld() || !P->GetWorld()->Scene || P->GetNumMaterials() < 1) return {};
+    for (int32 i=0; i<P->GetNumMaterials(); ++i)
+    {
+        auto* Mat = P->GetMaterial(i);
+        if (!IsValid(Mat)) return {};
+        auto* Base = Mat->GetMaterial();
+        if (!IsValid(Base) || Base == UMaterial::GetDefaultMaterial(MD_Surface) ||
+            !Mat->IsComplete()) return {};
+    }
+    P->MarkRenderDynamicDataDirty();
+    Camera->CaptureScene();
+    auto* Target = Camera->TextureTarget->GameThread_GetRenderTargetResource();
+    TArray<FColor> Pixels;
+    if (!Target || !Target->ReadPixels(Pixels) || Pixels.Num()!=192*192) return {};
+    int32 Lit = 0, Colored = 0;
+    for (const auto& Pixel : Pixels)
+    {
+        const int32 Peak = FMath::Max3(Pixel.R,Pixel.G,Pixel.B);
+        Lit += Peak > 12;
+        Colored += Peak - FMath::Min3(Pixel.R,Pixel.G,Pixel.B) > 8;
+    }
+    return {Lit, Colored, P->GetNumMaterials(),
+        static_cast<int32>(FCrc::MemCrc32(Pixels.GetData(), Pixels.Num()*sizeof(FColor)))};
+}
+
 TArray<int32> UCTSkinLibrary::RenderLevelPreview(UPoseableMeshComponent* P)
 {
     if (!IsInGameThread() || !IsPreview(P) || !Camera->IsRegistered() ||
-        !IsValid(Camera->TextureTarget)) return {};
+        !IsValid(Camera->TextureTarget) || Camera->CaptureSource != SCS_SceneDepth) return {};
     P->MarkRenderDynamicDataDirty();
     Camera->CaptureScene();
     auto* Target = Camera->TextureTarget->GameThread_GetRenderTargetResource();

@@ -52,7 +52,7 @@ move = dict(kind="chain", name="hand",
 print(ct.LiveIK.start(move, 1, 16, mode="sequence", block_size=8, apply=True))
 ```
 
-- 默认 block_size=1。纯本机 sequence 可用 2 至 64 帧一组。每组一次事务，先求解整组再逐帧显示。暂停、停止或失败时，一部分后续帧可能已经写入。检查 last_written_block、transactions 和 last_accepted。组越大，单次操作越可能阻塞界面。
+- 默认 block_size=1，每个需要修改的帧独立提交。本机 sequence 采用绝对时间计划，查看 late_frames，超期仍按序执行。纯本机 sequence 可用 2 至 64 帧一组。每组一次事务，先求解整组再逐帧显示。暂停、停止或失败时，一部分后续帧可能已经写入。检查 last_written_block、transactions 和 last_accepted。组越大，单次操作越可能阻塞界面。
 - 仅在 state 为 completed、accepted 等于区间长度且外部回执也齐全时接受。序列结束后自动复核区间外所有帧的关节局部位移、旋转和缩放及 Point 世界位置，容差分别为 0.001 场景单位、0.001°、0.00001 和 0.001 场景单位。outside 为 null 表示没有区间外帧或尚未完成复核。
 - partial、error、timeout、scene_changed 和手动停止都需检查已写范围。不会自动撤销、重跑或改动其他页。超时和异常后使用 新的工作副本和通道。不要把中断的序列当成可无条件续作的工作流。
 - 七类约束为 chain、frames、jacobian、point_on_frame、pole、rotation_limit、connection。位置单位取场景单位，角度用度。独立目标对象、关节限制、极点和跟随点沿用 [IK 参数规范](IK.md)。

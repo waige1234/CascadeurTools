@@ -26,5 +26,11 @@ public:
     static TArray<int32> RenderLevelPreview(UPoseableMeshComponent* Preview);
 
     UFUNCTION(BlueprintCallable, Category="CTSkin")
+    static UPoseableMeshComponent* BeginColorPreview(UWorld* LevelWorld, USkeletalMesh* Mesh);
+
+    UFUNCTION(BlueprintCallable, Category="CTSkin")
+    static TArray<int32> RenderColorPreview(UPoseableMeshComponent* Preview);
+
+    UFUNCTION(BlueprintCallable, Category="CTSkin")
     static bool EndLevelPreview(UPoseableMeshComponent* Preview);
 };

@@ -297,9 +297,8 @@ def _tick(run):
             else:
                 r['skipped'] += max(0,abs(f-previous)-1)
         due = started+1/r['fps']
-        if sequence and r['block_size']>1:
-            # One group consumes a single transaction. Pace subsequent seeks
-            # from its absolute start, without skipping any evaluated frames.
+        if sequence and not run['link']:
+            # Pace local transactions from the initial clock, including single keys.
             origin = run.setdefault('origin',started)
             due = origin+(f-r['first']+1)/r['fps']
             if _clock()>due:
@@ -375,7 +374,7 @@ def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, refer
         M._publish(link[0]/'source.json',claim)
     started = _clock()
     interval = 5 if mode=='follow' else max(8,min(25,int(500/fps)))
-    if block_size>1:
+    if mode=='sequence' and channel is None:
         interval = 4
     report = dict(active=True,state='armed',mode=mode,first=first,last_frame=last,reference=ref,
                   fps=fps,interval_ms=interval,insert_keys=False,timeout=timeout,
@@ -390,7 +389,7 @@ def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, refer
                        size=ds.data_viewer().get_animation_size(),
                        started=started,next_due=started,deadline=started+timeout,link=link)
     L._arm(run,interval)
-    if block_size>1 or mode=='follow':
+    if mode=='follow' or mode=='sequence' and channel is None:
         from PySide6.QtCore import Qt
         run['timer'].setTimerType(Qt.TimerType.PreciseTimer)
     return status()

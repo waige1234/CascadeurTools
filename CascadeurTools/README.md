@@ -1,6 +1,6 @@
 # CascadeurTools 使用手册
 
-连续视口、拖动录制和 UE 关卡渲染先读 [InteractiveIK.md](InteractiveIK.md)。授权副本保持可见，检查 status、pending 和 lost_slots。预览不写键，录制后另行预检提交，丢样默认拒绝。UE 仅独立可丢弃工程，核对深度图变化和组件清理。
+连续视口、拖动录制和 UE 关卡渲染先读 [InteractiveIK.md](InteractiveIK.md)。授权副本保持可见，检查 status、pending 和 lost_slots。预览不写键，录制后另行预检提交，丢样默认拒绝。drag 显式确认后按住即写当前键，检查 held_writes 和 peak_error。realtime 跳帧仅限本地预览。UE 仅独立可丢弃工程，核对世界类型、渲染变化和组件清理。
 
 短事务逐帧写入和已有蒙皮角色的跨进程验证先读 [FastIK.md](FastIK.md)。只用授权副本和独立接收进程。先检查轨道、接收就绪和唯一会话，后查 completed、accepted、misses、提交后误差与两端蒙皮变化。禁止盲目重发，勿把事务内部速度当作视口帧率。
 
