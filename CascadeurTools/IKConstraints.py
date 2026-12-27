@@ -203,15 +203,24 @@ def _commit(ds,plans,insert_keys):
             for f in frames:
                 samples.append((data,f,Keyframe._snapshot_value(ds.data_viewer().get_data_value(data,f))))
     _bind_values(work)
+    clock = time.perf_counter
     def write(model,update,su):
+        entered = clock()
         editor=model.data_editor()
+        opened = clock()
         for i,frames in missing.items():
             for f in sorted(frames):
                 model.layers_editor().set_fixed_interpolation_or_key_if_need(i,f,True)
         for data,f,value in samples:
             editor.set_data_value(data,f,value)
         _write_plans(ds,editor,su,work)
-    _core.edit('IK constraints',write,ds)
+        return entered,opened,clock()
+    before = clock()
+    entered,opened,written = _core.edit('IK constraints',write,ds)
+    done = clock()
+    plans[0]['transaction_ms'] = dict(enter=(entered-before)*1000,editor=(opened-entered)*1000,
+                                      update=(written-opened)*1000,finish=(done-written)*1000,
+                                      total=(done-before)*1000)
     if _layout(ds)!=layout:
         raise _core.CascadeurError('IK changed the expected key layout. Inspect or undo the edit')
     return True,added

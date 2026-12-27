@@ -92,7 +92,23 @@ def _finish(run,state):
         state = 'degraded'
     if r['swaps']:
         r['long_swaps'] = sum((b-a)>1.5/r['fps'] for a,b in zip(run['swaps'],run['swaps'][1:]))
-    if 'native' in run:
+    if 'transaction_samples' in run:
+        samples = run['transaction_samples']
+        r.update(transactions=len(samples),over_budget=sum(ms>1000/r['fps'] for ms in run['cost']))
+        if state in ('completed','unconfirmed_display') and run['outside']:
+            try:
+                if not _drag_context(run):
+                    state = 'context_changed'
+                else:
+                    r['outside'] = LiveIK._verify_outside(run['outside'])
+                    if not r['outside']['ok']:
+                        state = 'partial'
+            except Exception as exc:
+                r['error'] = str(exc)[:240]
+                state = 'unverified'
+        if samples:
+            r['transaction_ms'] = {k:F._stats([item[k] for item in samples]) for k in samples[0]}
+    if 'native' in run or 'transaction_samples' in run:
         r['cadence_ok'] = _cadence(r,state)
     L._close(state)
 
@@ -207,7 +223,7 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
 
     def swapped():
         if run is L._active and r['swapped']<r['shown']:
-            if 'native' in run and run['swaps']:
+            if ('native' in run or 'transaction_samples' in run) and run['swaps']:
                 _stall(r,'swap_interval',run['swaps'][-1],_now())
             run['swaps'].append(_now())
             r['swapped'] = r['shown']
@@ -506,14 +522,32 @@ def drag(points,*,horizontal=(1,0,0),vertical=(0,1,0),scale=.02,fps=30,timeout=6
     watch = L._watch(plans,specs)
     sig = L._signature(ds,watch,f)
     layout = L._layout(ds)
+    outside = LiveIK._outside(ds,f,f)
     start(max(0,f-1),max(1,f),scrub=True,fps=fps,timeout=timeout)
     run = L._active
-    run.update(drag=specs,tick=_drag_tick,tip=tip,anchor=origin,scale=scale,axes=axes,
+    run.update(outside=outside,transaction_samples=[],drag=specs,tick=_drag_tick,tip=tip,anchor=origin,scale=scale,axes=axes,
                plain_proxy=plain_proxy,depth_step=depth_step,depth=0.,swap_ms=[],
                input_ms=[],watch=watch,seen=sig,layout=layout,next_due=0.)
-    run['report'].update(mode='drag',first=f,last_frame=f,requested=None,merged=0,
+    run['report'].update(mode='drag',stall_count=0,worst_stalls=[],first=f,last_frame=f,requested=None,merged=0,
                          held_writes=0,peak_error=0.,anchor=origin,wheel_events=0,shift_events=0,depth=0.)
     return status()
+
+
+def _drag_context(run):
+    ds,r = run['ds'],run['report']
+    f = r['first']
+    if (_core.view_scene()!=run['view'] or _core.domain_scene()!=ds
+            or run['view'].get_path_name()!=run['path']):
+        r['context_reason'] = 'scene'
+    elif ds.get_current_frame()!=f or ds.data_viewer().get_animation_size()!=run['size']:
+        r['context_reason'] = 'timeline'
+    elif L._signature(ds,run['watch'],f)!=run['seen']:
+        r['context_reason'] = 'controller'
+    elif L._layout(ds)!=run['layout']:
+        r['context_reason'] = 'keys'
+    else:
+        return True
+    return False
 
 
 def _drag_tick(run):
@@ -521,13 +555,14 @@ def _drag_tick(run):
         return
     r,ds = run['report'],run['ds']
     run['running'] = True
+    start_tick,cpu = _heartbeat(run)
     try:
-        now = _now()
+        now = start_tick
         if now>=run['deadline']:
             return _finish(run,'timeout')
         if run.get('cancel'):
             return _finish(run,'interrupted')
-        # A slow renderer must not hold up a pending edit or release event.
+        # Never block the final release on a slow renderer.
         if 'release_readback_ms' in r:
             if r['swapped']==r['shown']:
                 return _finish(run,'completed')
@@ -536,14 +571,16 @@ def _drag_tick(run):
             return
         if run['requested'] is None or ('released' not in run and now<run['next_due']):
             return
+        # After an over-budget write, give the viewport one bounded chance to
+        # present before a second slow host transaction occupies the GUI thread.
+        if ('released' not in run and r['swapped']<r['shown'] and run['cost'][-1]>1000/r['fps']
+                and now-run['stamps'][-1]<min(.020,1/r['fps'])):
+            return
         f = r['first']
         busy = L._busy()
-        if (not run['window'].isExposed() or _core.domain_scene()!=ds or
-                run['view']!=_core.view_scene() or run['view'].get_path_name()!=run['path']
-                or ds.get_current_frame()!=f or ds.data_viewer().get_animation_size()!=run['size']
-                or Workflow.active() or LiveLinkPlayback.status()['active']
-                or (busy and not (busy=='dragging' and run['held']))
-                or L._signature(ds,run['watch'],f)!=run['seen'] or L._layout(ds)!=run['layout']):
+        if (not run['window'].isExposed() or Workflow.active() or LiveLinkPlayback.status()['active']
+                or (busy and not (busy=='dragging' and run['held'])) or not _drag_context(run)):
+            r.setdefault('context_reason',busy or 'window_or_task')
             return _finish(run,'context_changed')
         pos,received,depth = run['requested']
         run['requested'] = None
@@ -558,6 +595,8 @@ def _drag_tick(run):
         result = L._run(ds,plans,True,False)
         if run is not L._active:
             return
+        if result['applied'] and 'transaction_ms' in plans[0]:
+            run['transaction_samples'].append(plans[0]['transaction_ms'])
         r['writes'] += int(result['applied'])
         r['held_writes'] += int(result['applied'] and run['held'])
         actual = Pose.get_transform(run['tip'],frame=f)['position']
@@ -586,6 +625,8 @@ def _drag_tick(run):
             _finish(run,'error')
     finally:
         if run is L._active:
+            if 'transaction_samples' in run:
+                _return_tick(run,start_tick,cpu)
             run['running'] = False
 
 

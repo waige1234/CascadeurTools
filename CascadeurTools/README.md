@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+Bridge 常规查询保留导入缓存。仅在更新代码且无活动任务时执行 ct.reload_tools()。保留完整绑定和蒙皮时，先用 LiveIK.driven_layers 查询驱动轨道，新建副本只烘焙必要轨道。禁止删减已有动画键来提速。逐帧提交用 sequence 的 block_size=1，核对 transactions、late_frames、transaction_ms、outside 和最终整段误差。drag 完成后核对 outside，partial 表示可能已写入，禁止直接重试。实测完整绑定未达稳定 30 fps。
+
 已烘焙且无控制器绑定的 FK 蒙皮副本可用 InteractiveIK.joint_ik，先预检三关节链，明确授权后 apply=True。不可为提速直接拆除用户绑定。完成后核对 transactions、misses、cadence_ok、outside 与独立蒙皮验证。用 idle_probe 测空闲回调，测量时避免并行切页和文件传输。
 
 三维拖动显式设 depth_step。轻量链用 InteractiveIK.proxy_create → proxy_capture → 激活原页 → proxy_commit 预检，再经授权 apply=True。核对 state、peak_error、outside 与蒙皮，partial 或 unverified 先检查，禁止直接重试。proxy_forget 只解绑。每次重新查询页号，勿按旧索引关闭。分别报告独立事务、Qt 读回和换帧，不能据此推断硬件延迟。
@@ -33,14 +35,15 @@
 首次通过官方 `run_script` 执行：
 
 ```python
-import sys, importlib
+import sys
 root = 'D:/tools/CascadeurTools'  # 改成仓库根目录，其下应有 CascadeurTools/__init__.py
 if root not in sys.path:
     sys.path.insert(0, root)
-importlib.invalidate_caches()
 import CascadeurTools as ct
 print(ct.call('Scene.info'))
 ```
+
+常规调用与状态轮询请保留 Python 导入缓存。全局清缓存会让宿主重读归档，实测可阻塞主线程数百毫秒。更新模块后，在无活动任务时显式调用 `ct.reload_tools()`。
 
 后续 `run_script` 每次执行的局部变量不保留，模块会缓存。因此直接使用单表达式即可得到官方 MCP 的返回值：
 

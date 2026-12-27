@@ -179,3 +179,45 @@ class LiveTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Input changed'):
                 I._solve(run,[],0,False)
             solve.assert_not_called()
+
+    def test_synchronous_adjustments_are_bounded_by_original(self):
+        original = {2:(2,0.,0.,0.),3:(3,0.,0.,0.)}
+        run = dict(original=original,baseline=original.copy(),drift_limit=.001,
+                   report=dict(native_adjustments=0,peak_adjustment=0.))
+        I._refresh(run,{2:(2,.0006,0.,0.)})
+        self.assertEqual(run['report']['peak_adjustment'],.0006)
+        for bad in [(2,.0011,0.,0.),(2,math.nan,0.,0.),(2,1.),(1,0.,0.,0.)]:
+            with self.assertRaises(ValueError):
+                I._refresh(run,{3:(3,.0001,0.,0.),2:bad})
+        self.assertEqual(run['baseline'][3],original[3])
+        self.assertEqual(run['baseline'][2][1],.0006)
+        self.assertEqual(run['report']['native_adjustments'],1)
+
+    def test_future_external_change_blocks_write_even_below_tolerance(self):
+        run = dict(ds=None,cache={},watch=[],deadline=math.inf,baseline={1:(1,0.,0.,0.)},
+                   drift_limit=.001,report=dict(mode='sequence',block_size=1,last_frame=1))
+        plan = dict(result=dict(kind='chain'),passes=1)
+        with patch.object(L,'_plans',return_value=[plan]),patch.object(L,'_watch',return_value=[]), \
+                patch.object(I,'_positions',return_value={1:(1,.00001,0.,0.)}),patch.object(L,'_run') as write:
+            with self.assertRaisesRegex(ValueError,'Future input'):
+                I._solve(run,[],0,False)
+            write.assert_not_called()
+            self.assertEqual(plan['passes'],3)
+
+    def test_driver_layer_filter_is_read_only(self):
+        from unittest.mock import Mock
+        ctx = Mock()
+        ctx._validate_tracks.return_value = ['a','a','b']
+        rows = [dict(kind='layer',id=x,name=x,keys=[0]) for x in 'cab']
+        p = dict(ctx=ctx,drivers={},result=dict(within_tolerance=True))
+        with patch.object(I.FootIK,'_guard'),patch.object(I._core,'domain_scene'), \
+                patch.object(I.Pose,'_frame',return_value=0),patch.object(L,'_prepare'), \
+                patch.object(L,'_plans',return_value=[p]),patch.object(I.Timeline,'layers',return_value=rows), \
+                patch.object(I._core,'edit') as edit:
+            result = I.driven_layers({},reference=0)
+            self.assertEqual(result['layer_ids'],['a','b'])
+            self.assertTrue(result['within_tolerance'])
+            rows.pop()
+            with self.assertRaises(ValueError):
+                I.driven_layers({},reference=0)
+            edit.assert_not_called()

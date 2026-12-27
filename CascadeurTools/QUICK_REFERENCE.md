@@ -530,6 +530,7 @@
 
 ## LiveIK
 
+- `LiveIK.driven_layers(constraints, *, reference=None)` — List only the writable driver layers for an IK plan at one existing frame, without editing.
 - `LiveIK.pause()` — Suspend this live session without resetting its timeout.
 - `LiveIK.resume()` — Resume on the original idle page without skipping pending frames or acknowledgments.
 - `LiveIK.start(constraints, first, last, *, mode='preview', fps=30, timeout=60, reference=None, channel=None, session=None, block_size=1, apply=False)` — Start read-only live preview, idle follow or an ordered keyed sequence with optional peer.

@@ -53,11 +53,10 @@ def health(base_url='http://127.0.0.1:8765', timeout=5):
 
 
 def script(request, root=None):
-    """Build one expression for the official run_script MCP tool."""
+    """Build a warm request. Use reload_tools explicitly after editing installed modules."""
     root = str(root or library_root()).replace('\\', '/')
     payload = json.dumps(request, ensure_ascii=True, allow_nan=False)
     return (f"(__import__('sys').path.insert(0, {root!r}) if {root!r} not in __import__('sys').path else None, "
-            f"__import__('importlib').invalidate_caches(), "
             f"__import__('CascadeurTools').execute({payload!r}))[-1]")
 
 

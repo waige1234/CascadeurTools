@@ -114,6 +114,20 @@ class InteractiveTests(unittest.TestCase):
             I._finish(dict(report=dict(fps=30,skipped=2),stamps=[],cost=[],acks=[],swaps=[]),'completed')
             close.assert_called_once_with('degraded')
 
+    def test_drag_reports_native_cost_and_collateral_change(self):
+        run = dict(report=dict(fps=30,shown=2,misses=0),drag=[],stamps=[1.,1.03],
+                   swaps=[1.,1.03],cost=[101.,90.],acks=[],input_ms=[],swap_ms=[],
+                   transaction_samples=[dict(total=99.),dict(total=81.)],outside=[{}])
+        with patch.object(I,'_drag_context',return_value=True),patch.object(L,'_close') as close, \
+                patch.object(V,'_verify_outside',return_value=dict(ok=False)):
+            I._finish(run,'completed')
+            close.assert_called_once_with('partial')
+        r = run['report']
+        self.assertEqual(r['transaction_ms']['total']['mean'],90.)
+        self.assertEqual(r['transactions'],2)
+        self.assertEqual(r['over_budget'],2)
+        self.assertFalse(r['cadence_ok'])
+
     def test_drag_cancel_before_commit(self):
         run = dict(running=False,report={},ds=None,deadline=math.inf,cancel=True)
         with patch.object(L,'_active',run),patch.object(I,'_finish') as close,patch.object(L,'_run') as write:
@@ -195,6 +209,17 @@ class InteractiveTests(unittest.TestCase):
             self.assertEqual(capture.call_args.kwargs['frames'],[0,2,3,5])
             V._outside(ds,1,4)
             self.assertEqual(capture.call_args.kwargs['frames'],[0,5])
+
+    def test_point_only_outside_capture(self):
+        from unittest.mock import Mock
+        ds = Mock()
+        ds.data_viewer().get_animation_size.return_value = 4
+        bv = ds.behaviour_viewer()
+        bv.get_behaviours.side_effect = lambda k: ['p'] if k=='Point' else []
+        bv.get_behaviour_owner.return_value = 'id'
+        with patch.object(V.Sampling,'capture') as capture:
+            V._outside(ds,1,2)
+            capture.assert_called_once_with(['id'],frames=[0,3],space='global',channels=['position'])
 
     def test_stale_proxy_is_not_applied(self):
         from unittest.mock import Mock

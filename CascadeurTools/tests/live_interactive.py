@@ -143,6 +143,22 @@ def joint_drag(*,confirm=False,seconds=8,oblique=True):
     return report
 
 
+def rig_drag(*,confirm=False,seconds=12):
+    """Exercise the original controller chain directly in a prepared Quinn fixture."""
+    from .. import Rigging
+    h.guard()
+    s,w = h._state,_host._window()
+    if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or w.width()<980
+            or w.height()<600 or 'scrub_timer' in s or not 2<=seconds<=30
+            or InteractiveIK._proxy is not None or not Rigging.removal_plan()['members']):
+        raise ValueError('Prepare the visible test-owned rigged Quinn copy')
+    s.pop('probe_error',None)
+    report = InteractiveIK.drag(s['hand']['args']['points'],horizontal=(1,1,0),
+               vertical=(-1,1,2),scale=.005,depth_step=.18,timeout=seconds+15,apply=True)
+    _gesture(s,w,s['test'],seconds,None)
+    return report
+
+
 def _gesture(s,w,page,seconds,link):
     from time import perf_counter
     from PySide6.QtCore import Qt,QPoint,QTimer,QEvent

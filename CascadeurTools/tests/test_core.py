@@ -21,6 +21,15 @@ class CoreTests(unittest.TestCase):
             with patch.object(sys,'executable',str(checkout/'host'/'cascadeur.exe')):
                 self.assertEqual(_core.install_root(),checkout/'host')
 
+    def test_warm_bridge_request_preserves_import_caches(self):
+        import importlib
+        import sys
+        with patch.object(importlib,'invalidate_caches',side_effect=AssertionError('global invalidation')), \
+                patch.object(ct,'execute',return_value='ok'),patch.object(sys,'path',list(sys.path)):
+            for _ in range(3):
+                self.assertEqual(eval(Bridge.script({'op':'Scene.current'},root='/warm/library')),'ok')
+            self.assertEqual(sys.path.count('/warm/library'),1)
+
     def test_bridge_declines_redirect(self):
         from urllib.request import Request
         request = Request("http://127.0.0.1:8765/mcp", data=b"{}")

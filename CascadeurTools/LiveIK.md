@@ -12,6 +12,28 @@
 
 写入时需要 apply=True，驱动轨道在整个区间必须已打键。不会自动烘焙或补键。fps 是调度上限，超时为总墙钟时间，暂停也计时。单次原生调用不能强行中断。原生播放可能跨过未采到的帧，要求逐帧验收时请使用 sequence。
 
+### 完整绑定人物的独立事务
+
+新建测试动作时可用 `ct.LiveIK.driven_layers(move, reference=0)` 只读列出参考帧实际驱动的可写轨道。该帧必须已存在。结果只代表此约束和参考帧，不能替代全区间检查。下面假定 move 是已经定义好的、适用于当前单帧临时副本的目标曲线。扩展和打键都会修改场景，只在已获授权的新副本上执行。
+
+```python
+plan = ct.LiveIK.driven_layers(move, reference=0)
+if not plan["within_tolerance"] or ct.Timeline.info()["frame_count"] != 1:
+    raise ValueError("Check the target and fresh fixture first")
+ids = plan["layer_ids"]
+ct.Timeline.extend(122, layer_ids=ids)
+ct.Keyframe.bake(0, 122, layer_ids=ids)
+print(ct.LiveIK.start(move, 1, 121, mode="sequence", fps=30, timeout=90, apply=True))
+```
+
+保留已有动画的关键帧和插值。不要为提速删除未驱动轨道上的键。后续单独取 `ct.LiveIK.status()`。
+
+本地 `sequence` 使用 `block_size=1` 时，链求解在原生更新后检查残差，必要时在同一事务内重申目标，最多三次。未修改的帧可以不创建事务。检查 `transactions`、`corrected_transactions` 和 `late_frames`，并在序列结束后重新采样整段目标。
+
+全身控制器可能在当前帧提交时微调未来帧。对单链、数值目标或曲线、监控点数乘帧数不超过 4096 的本地逐帧任务，每次写前严格比较未来帧输入。只接纳本次同步写入期间、相对启动快照位移不超过求解容差且不超过 0.001 场景单位的变化。逐帧复查会增加长序列的开销。查看 `native_adjustments`（按发生变化的未来帧累计，同一帧可多次计数）与 `peak_adjustment`。超限会停下，已提交的操作保留。其他输入继续使用原有检查。
+
+结束报告中的 `transaction_ms` 按实际事务统计平均值、P95 和最大值。enter 为进入回调，editor 为首次获取数据编辑器，update 包括写入和原生求值，finish 为回调返回到事务结束，total 为以上总耗时。计划计算、事务外读回、切帧和显示另计。参见 [完整绑定实测](InteractiveIK.md#完整绑定实测)。
+
 ### 在 Cascadeur 内试用
 
 以下例子假设 Cascy 临时副本已经逐帧打键到第 32 帧。只有一帧时先核实允许扩展和烘焙，再使用 Timeline.extend 和 Keyframe.bake。名称不同的角色先用 IK.describe、IK.triangle 核准控制器和坐标。

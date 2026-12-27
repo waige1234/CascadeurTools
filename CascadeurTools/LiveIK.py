@@ -1,5 +1,6 @@
 """Continuous IK with a read-only preview and a paced, ordered single-pass clock."""
 import copy
+import math
 import time
 import uuid
 from . import (Actions, AnimationDiff, FootIK, IKConstraints as L, MotionRelay as M,
@@ -14,6 +15,10 @@ def _end(run, state):
     report = run['report']
     report['elapsed_ms'] = round((_clock()-run['started'])*1000, 3)
     report['paused'] = False
+    if run.get('transaction_samples'):
+        from .FastIK import _stats
+        samples = run['transaction_samples']
+        report['transaction_ms'] = {k:_stats([item[k] for item in samples]) for k in samples[0]}
     L._close(state)
 
 
@@ -85,9 +90,11 @@ def _outside(ds,first,last,changed=None):
     frames = [f for f in range(ds.data_viewer().get_animation_size()) if f not in edited]
     if not frames:
         return []
-    result = [Sampling.capture(frames=frames,channels=['position','rotation','scale'])]
     bv = ds.behaviour_viewer()
     points = [str(bv.get_behaviour_owner(b)) for b in bv.get_behaviours('Point')]
+    result = []
+    if not points or bv.get_behaviours('Joint'):
+        result.append(Sampling.capture(frames=frames,channels=['position','rotation','scale']))
     if points:
         result.append(Sampling.capture(points,frames=frames,space='global',channels=['position']))
     return result
@@ -109,6 +116,47 @@ def _same_input(a,b):
     return len(a)==len(b) and a[:1]==b[:1] and all(abs(x-y)<=.0001 for x,y in zip(a[1:],b[1:]))
 
 
+def _positions(ds,watch,frames):
+    """Resolve once per snapshot. Never retain native channels across edits."""
+    lookup = {str(o):o for o in ds.model_viewer().get_objects()}
+    dv = ds.data_viewer()
+    data = [Pose._data_id(ds,lookup[k],'Transform','global_position') for k in watch]
+    static = [Pose._is_static(ds,d) for d in data]
+    result = {}
+    for f in frames:
+        row = [f]
+        for d,fixed in zip(data,static):
+            value = dv.get_data_value(d) if fixed else dv.get_data_value(d,f)
+            row.extend(value.reshape(3).tolist())
+        if not all(map(math.isfinite,row)):
+            raise ValueError('Non-finite controller position')
+        result[f] = tuple(row)
+    return result
+
+
+def _refresh(run,after):
+    """Only accept bounded, synchronous native movement of future drivers."""
+    baseline = run['baseline']
+    changes = {}
+    peak = 0.
+    for f,new in after.items():
+        old = run['original'][f]
+        if baseline[f]==new:
+            continue
+        if len(new)!=len(old) or new[0]!=f or len(new)%3!=1:
+            raise ValueError('Changed point signature')
+        for i in range(1,len(old),3):
+            error = math.dist(new[i:i+3],old[i:i+3])
+            if not error<=run['drift_limit']:
+                raise ValueError('Native edit moved a future controller outside tolerance at frame '+str(f))
+            peak = max(peak,error)
+        changes[f] = new
+    baseline.update(changes)
+    r = run['report']
+    r['native_adjustments'] += len(changes)
+    r['peak_adjustment'] = max(r['peak_adjustment'],peak)
+
+
 def _solve(run,specs,f,preview):
     ds,r = run['ds'],run['report']
     if f in run['cache']:
@@ -124,10 +172,30 @@ def _solve(run,specs,f,preview):
         plans.extend(rows)
     if _clock() >= run['deadline']:
         raise TimeoutError('Deadline exceeded before commit')
+    # On the full rig other controllers can push a point outside tolerance.
+    # Reassert the same targets inside this edit only when the residual requires it.
+    if not preview and r.get('mode')=='sequence' and not run.get('link') and r['block_size']==1:
+        for plan in plans:
+            if plan['result']['kind']=='chain':
+                plan['passes'] = max(3,plan['passes'])
+    future = range(f+1,r['last_frame']+1)
+    track_drift = not preview and run.get('drift_limit') is not None and bool(future)
+    if track_drift:
+        before = _positions(ds,run['watch'],future)
+        if any(run['baseline'][i]!=sig for i,sig in before.items()):
+            raise ValueError('Future input changed outside the current transaction')
+        if _clock() >= run['deadline']:
+            raise TimeoutError('Deadline exceeded while checking future inputs')
     result = L._run(ds,plans,not preview,False)
+    if result['applied'] and plans and 'transaction_ms' in plans[0]:
+        run.setdefault('transaction_samples',[]).append(plans[0]['transaction_ms'])
+        if any(p.get('used',0)>1 for p in plans):
+            r['corrected_transactions'] = r.get('corrected_transactions',0)+1
     r['transactions'] += int(result['applied'])
     if result['applied']:
         r['last_written_block'] = [f,last]
+        if track_drift:
+            _refresh(run,_positions(ds,run['watch'],future))
     if last==f or not result['within_tolerance']:
         return result
     for i in range(f,last+1):
@@ -331,6 +399,21 @@ def _tick(run):
             run['running'] = False
 
 
+def driven_layers(constraints, *, reference=None):
+    """List only the writable driver layers for an IK plan at one existing frame, without editing."""
+    FootIK._guard()
+    ds = _core.domain_scene()
+    frame = Pose._frame(ds.get_current_frame() if reference is None else reference,ds)
+    plans = L._plans(L._prepare(constraints,frame),frame)
+    ids = {str(layer) for p in plans for layer in p['ctx']._validate_tracks(p['drivers'],True)}
+    rows = [row for row in Timeline.layers() if row['kind']=='layer' and row['id'] in ids]
+    if not ids or len(rows)!=len(ids):
+        raise ValueError('Missing IK driver layers')
+    return dict(reference=frame,layer_ids=[row['id'] for row in rows],
+                layers=[dict(id=row['id'],name=row['name'],keys=len(row['keys'])) for row in rows],
+                within_tolerance=all(p['result']['within_tolerance'] for p in plans))
+
+
 def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, reference=None,
           channel=None, session=None, block_size=1, apply=False):
     """Start read-only live preview, idle follow or an ordered keyed sequence with optional peer."""
@@ -365,8 +448,12 @@ def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, refer
             layout = L._layout(ds)
             if any(not set(range(first,last+1)) <= layout[str(i)] for i in ids):
                 raise ValueError('Bake the driven tracks first')
-    baseline = ({f:L._signature(ds,watch,f) for f in range(first,last+1)}
-                if mode=='sequence' else {})
+    drift_limit = None
+    if (mode=='sequence' and block_size==1 and channel is None and len(plans)==1
+            and plans[0]['result']['kind']=='chain' and len(watch)*(last-first+1)<=4096
+            and not any(isinstance(specs[0]['args'].get(k),str) for k in ('target','guide','direction'))):
+        drift_limit = min(.001,plans[0]['result']['tolerance'])
+    baseline = (_positions(ds,watch,range(first,last+1)) if mode=='sequence' else {})
     outside = _outside(ds,first,last) if mode=='sequence' else []
     link = _relay(channel,session,first,last,fps,specs) if channel is not None else None
     claim = None
@@ -382,11 +469,13 @@ def start(constraints, first, last, *, mode='preview', fps=30, timeout=60, refer
                   session=session, names=[s['name'] for s in specs],ticks=0,evaluations=0,
                   writes=0,accepted=0,last_accepted=None,over_budget=0,skipped=0,wraps=0,last=None,
                   transactions=0,block_size=block_size,last_written_block=None,outside=None,
+                  native_adjustments=0,peak_adjustment=0.,corrected_transactions=0,
                   dragging_samples=0,playing_samples=0,max_ms=0.,max_ack_ms=0.)
     run = dict(tick=_tick,report=report,ds=ds,view=_core.view_scene(),specs=specs,
                        watch=watch,seen=None,undo=None,subscriptions=[],pending=None,
                        running=False,paused=False,path=Scene.current()['path'],cursor=first,
-                       baseline=baseline,cache={},outside=outside,claim=claim,
+                       baseline=baseline,original=baseline.copy(),cache={},outside=outside,
+                       claim=claim,drift_limit=drift_limit,
                        size=ds.data_viewer().get_animation_size(),
                        started=started,next_due=started,deadline=started+timeout,link=link)
     L._arm(run,interval)
