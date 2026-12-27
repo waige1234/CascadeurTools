@@ -221,7 +221,9 @@ print(ct.Checkpoint.create(root))
 
 **直接驱动蒙皮关节**可用 [InteractiveIK.joint_ik](CascadeurTools/InteractiveIK.md#蒙皮人物直接关节写入)。需要已烘焙、无控制器绑定的 FK 工作副本。临时 Quinn 重导入副本上，60 次独立事务在一轮中全部按时完成。12 秒斜向三维自动拖动平均换帧 30.02 fps，仍有两次换帧间隔超过 50 ms。用 `idle_probe` 测空闲间隔，用 `status()` 查看迟到、换帧和 `cadence_ok`。
 
-**保留完整控制器和蒙皮**时，可先用 [LiveIK.driven_layers](CascadeurTools/LiveIK.md#完整绑定人物的独立事务) 查询实际驱动轨道。新建临时 Quinn 动作只给 3 条驱动轨道逐帧打键，121 次独立提交耗时 17.92 秒，全轨打键为 20.72 秒。两轮均未达到 30 fps。既有动画请保留原键。常规 Bridge 查询已去掉全局导入缓存刷新，见[停顿对照和三维拖动实测](CascadeurTools/InteractiveIK.md#完整绑定实测)。
+**完整绑定人物的单点三维移动**可试用 [InteractiveIK.native_point](CascadeurTools/InteractiveIK.md#原生单点移动)。临时 Quinn 保留全部控制器和蒙皮，左手主点连续两轮各 121 次独立提交，换帧通知平均 30.02 和 29.96 fps。10 秒自动三维拖动完成 301 次独立写入和换帧。该实验接口逐次调整并还原相机与步长，使用宿主绑定求解。准备耗时、微调、长拖动回收停顿和自动保存冲突见实测。不能保证每个间隔都在 33.33 毫秒内。
+
+**用 LiveIK 显式求解控制链**时，可先用 [LiveIK.driven_layers](CascadeurTools/LiveIK.md#完整绑定人物的独立事务) 查询实际驱动轨道。新建临时 Quinn 动作只给 3 条驱动轨道逐帧打键，121 次独立提交耗时 17.92 秒，全轨打键为 20.72 秒。两轮均未达到 30 fps。既有动画请保留原键。常规 Bridge 查询已去掉全局导入缓存刷新，见[停顿对照和三维拖动实测](CascadeurTools/InteractiveIK.md#完整绑定实测)。
 
 **编辑三维目标**时，给 `InteractiveIK.drag` 传入正数 `depth_step`，可用滚轮或 Shift 加上下移动调节深度。完整角色的独立事务较慢时，可用 [轻量控制链](CascadeurTools/InteractiveIK.md#轻量控制链) 单独编辑，再预检并一次写回人物。临时 Quinn 的轻量页完成 90 次独立提交，耗时 3.019 秒，71 帧晚于计划。完整人物逐帧写入和持续拖动的视口仍无法保证稳定 30 fps。
 
@@ -276,7 +278,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、459 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、460 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -291,7 +293,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
-| [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 16 | 关节 IK、三维拖动、轻量控制链、主线程诊断、姿势循环、录制、UE 渲染验收 | `joint_ik`、`idle_probe`、`drag`、`proxy_create`、`proxy_commit`、`record` |
+| [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 17 | 关节 IK、三维拖动、轻量控制链、主线程诊断、姿势循环、录制、UE 渲染验收 | `native_point`、`joint_ik`、`idle_probe`、`drag`、`proxy_create`、`proxy_commit`、`record` |
 | [FastIK](CascadeurTools/QUICK_REFERENCE.md#fastik) | 2 | 短事务逐帧写入，已有蒙皮角色的本机双向交换及确认计时 | `channel`、`stream` |
 | [LiveIK](CascadeurTools/QUICK_REFERENCE.md#liveik) | 7 | 驱动轨道查询、播放与拖动只读预览、同帧目标更新、按顺序求解、超时停止和读回统计 | `driven_layers`、`start`、`update`、`status`、`pause`、`resume`、`stop` |
 | [MotionRelay](CascadeurTools/QUICK_REFERENCE.md#motionrelay) | 7 | 本机目标与姿势交换、UE 和 Blender 坐标转换、逐帧验收及误差报告 | `create`、`submit`、`receive`、`acknowledge`、`report` |

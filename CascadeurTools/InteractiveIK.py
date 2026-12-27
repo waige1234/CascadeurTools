@@ -62,6 +62,9 @@ def _finish(run,state):
         r['edit_ms'] = r.pop('seek_ms')
         r['readbacks'] = r.pop('seeks')
     if 'native' in run:
+        if 'commands' in run:
+            r['input_gaps'] = run.get('input_gaps',0)
+            r.update(command_ms=F._stats(run['commands']),commands=len(run['commands']))
         r['swapped'] = len(run['swaps'])
         r.update(native_ms=F._stats(run['native']),transactions=len(run['native']),
                  swap_notifications=len(run['swaps']),
@@ -77,7 +80,9 @@ def _finish(run,state):
                     r['outside'] = LiveIK._verify_outside(run['outside'])
                     if not r['outside']['ok']:
                         state = 'partial'
-                if any(_joint_sig(_joint_input(run['ds'],run['refs'],f))!=sig
+                if 'control' in run:
+                    _point_context(run)
+                if any(_expected_input(run,f)!=sig
                        for f,sig in run['expected'].items()):
                     state = 'partial'
             except Exception as exc:
@@ -110,6 +115,8 @@ def _finish(run,state):
             r['transaction_ms'] = {k:F._stats([item[k] for item in samples]) for k in samples[0]}
     if 'native' in run or 'transaction_samples' in run:
         r['cadence_ok'] = _cadence(r,state)
+        if 'control' in run:
+            r['cadence_ok'] = r['cadence_ok'] and r['transactions']==r['shown']
     L._close(state)
 
 
@@ -233,6 +240,11 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
                 r['release_swap_ms'] = (_now()-run['released'])*1000
             if 'release_seek_ms' in r and 'release_swap_ms' not in r:
                 r['release_swap_ms'] = (_now()-run['last_release'])*1000
+
+            # This slot runs on the GUI thread via QueuedConnection. Once the
+            # display fence opens, avoid another full turn of the 1 ms timer.
+            if 'control' in run and 'drag' not in run and 'released_done' not in run:
+                _joint_tick(run)
 
     def dispose():
         if 'take' in run and run['take']['state']=='recording':
@@ -926,6 +938,27 @@ def _joint_edit(run,f,goal):
     return r['peak_error']<=.001
 
 
+def _joint_busy(run):
+    if 'control' not in run:
+        return L._busy()
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QGuiApplication
+    from shiboken6 import isValid
+    from . import Jobs, Viewport
+    player = run['items'][-1]
+    if (not isValid(player) or player.property('isPlaying') is not False
+            or QGuiApplication.modalWindow() is not None or Jobs.active() or Viewport.render_state()['active']):
+        return 'busy'
+    if QGuiApplication.mouseButtons()!=Qt.NoButton:
+        return 'dragging'
+
+
+def _expected_input(run,f):
+    if 'control' in run:
+        return _point_input(run,f)
+    return _joint_sig(_joint_input(run['ds'],run['refs'],f))
+
+
 def _joint_tick(run):
     if run is not L._active or run['running']:
         return
@@ -949,19 +982,24 @@ def _joint_tick(run):
         drag = 'drag' in run
         if drag and run['requested'] is None:
             return
-        if now<run['next_due'] and 'released' not in run:
+        lead = min(.010,.30/r['fps']) if 'control' in run and not drag else 0.
+        if now<run['next_due']-lead and 'released' not in run:
             return
         if (r['swapped']<r['shown'] and now-run['stamps'][-1]<run['swap_wait']):
             return
-        if not run['stamps']:
+        if 'begin' not in run:
             run['begin'] = now
-        busy = L._busy()
+        busy = _joint_busy(run)
         if (not run['window'].isExposed() or _core.domain_scene()!=ds or run['view']!=_core.view_scene()
                 or run['view'].get_path_name()!=run['path'] or ds.get_current_frame()!=run['frame']
                 or ds.data_viewer().get_animation_size()!=run['size'] or Workflow.active()
                 or LiveLinkPlayback.status()['active'] or L._layout(ds)!=run['layout']
                 or (busy and not (busy=='dragging' and run['held']))):
             return _finish(run,'context_changed')
+        if 'control' in run:
+            # Schedule a render before the synchronous command occupies the GUI.
+            # Qt can then deliver the pending update as soon as we return.
+            run['window'].requestUpdate()
         f = r['first']
         if drag:
             pos,received,depth = run['requested']
@@ -971,17 +1009,20 @@ def _joint_tick(run):
             i = r['shown']
             f += i
             goal = run['goals'][i]
-            if i and _joint_sig(_joint_input(ds,run['refs'],f-1))!=run['expected'][f-1]:
+            if i and _expected_input(run,f-1)!=run['expected'][f-1]:
                 raise ValueError('Previous frame edited or undone')
             ds.set_current_frame(f)
             if run is not L._active:
                 return
-            if ds.get_current_frame()!=f or L._busy() or _core.domain_scene()!=ds:
+            if ds.get_current_frame()!=f or _joint_busy(run) or _core.domain_scene()!=ds:
                 return _finish(run,'context_changed')
             run['frame'] = f
         if run.get('cancel') or _now()>=run['deadline']:
             return _finish(run,'interrupted')
-        if not _joint_edit(run,f,goal):
+        written = _point_edit(run,f,goal) if 'control' in run else _joint_edit(run,f,goal)
+        if written is None:
+            return
+        if not written:
             return _finish(run,'partial')
         if run is not L._active:
             return
@@ -992,7 +1033,11 @@ def _joint_tick(run):
         if drag:
             run['event_time'] = received
             run['input_ms'].append((end-received)*1000)
-            run['next_due'] = max(now-.003,run['next_due'])+1/r['fps']
+            if 'control' in run:
+                # Keep the gesture clock independent of sampling jitter and idle time.
+                run['next_due'] = max(now-min(.008,.25/r['fps']),run['next_due'])+1/r['fps']
+            else:
+                run['next_due'] = max(now-.003,run['next_due'])+1/r['fps']
             run['late'].append(max(0.,1000*(end-received-1/r['fps'])))
             r['misses'] += int(end-received>1/r['fps'])
             if 'released' in run and run['requested'] is None:
@@ -1134,4 +1179,319 @@ def idle_probe(*,seconds=15,fps=30):
                stamps=[],swaps=[],cost=[],acks=[])
     L._arm(run,10)
     run['timer'].setTimerType(Qt.TimerType.PreciseTimer)
+    return status()
+
+
+# Resolve the typed settings control once per session on the current page.
+# Avoid compiling QML expressions or scanning the UI for each mouse event.
+_ARROW = """(function(){
+    let v=viewModel.currentSceneView;
+    let m=v.sceneSettingsViewManager.commonSettingsModel.sourceModel;
+    for(let i=0;i<m.rowCount();i++){
+        let x=m.data(m.index(i,0),260);
+        if(!x||!x.rowCount()||x.data(x.index(0,0),258)!=='Manipulators/Arrows step')continue;
+        let b=x.data(x.index(0,0),261), u=b&&b.count()&&b.getUnit(0);
+        if(!u || !String(u.qml).includes('BasicFloatButton'))break;
+        let range=u.extraData.MinMaxValue;
+        if(!range||Number(range[0])!==0.1||Number(range[1])!==1000)break;
+        return u;
+    }
+    return null;
+})()"""
+
+
+def _set_arrow(unit,value):
+    if not .1<=value<=1000:
+        raise ValueError('Step outside the supported range')
+    unit.setFloatValue(value)
+    if not math.isclose(unit.property('value'),value,rel_tol=1e-6):
+        raise _core.CapabilityError('Cannot verify manipulator step')
+
+
+def _point_modes(domain):
+    return tuple(domain.property(name) for name in ('editMode','coordinateMode','frameModificationMode'))
+
+
+def _direction(delta):
+    """Use camera right for XZ or signed camera up for a general displacement."""
+    x,y,z = delta
+    length = math.hypot(x,y,z)
+    if not .1<=length<=1000:
+        raise ValueError('Native translation requires 0.1 to 1000 scene units')
+    h = math.hypot(x,z)
+    if abs(y)<.0004:
+        return 'Right',[-z/h,0.,x/h],length
+    if h:
+        sign = 1 if y>0 else -1
+        eye = [-x/h*abs(y)/length*sign,h/length,-z/h*abs(y)/length*sign]
+    else:
+        eye = [0.,0.,1.]
+    return 'Up' if y>0 else 'Down',eye,length
+
+
+def _aim_error(cam,name,step,delta):
+    """Estimate world error in the measured camera basis, including near-pole amplification."""
+    x,y,z = (a-b for a,b in zip(cam['position'],cam['target']))
+    h = math.hypot(x,z)
+    if not math.isfinite(h) or h<1e-6 or not math.isfinite(y):
+        return math.inf
+    if name=='Right':
+        predicted = (step*z/h,0.,-step*x/h)
+    else:
+        k = (step if name=='Up' else -step)/math.hypot(h,y)
+        predicted = (-x/h*y*k,h*k,-z/h*y*k)
+    return math.dist(predicted,delta)
+
+
+def _translate(run,delta):
+    name,axis,step = _direction(delta)
+    unit,previous = run['items'][2],run['arrow']
+    view = run['camera']
+    cam = view['camera']
+    eye = [a+700*b for a,b in zip(cam['target'],axis)]
+    try:
+        _set_arrow(unit,step)
+        Scene.set_camera(eye,cam['target'])
+        if run is not L._active or _core.view_scene()!=run['view'] or run.get('cancel'):
+            raise RuntimeError('Manipulator interrupted')
+        # Fall back only before dispatch. A changed pose is never retried.
+        actual = Scene.viewports()[0]['camera']
+        if not _aim_error(actual,name,unit.property('value'),delta)<=.0006:
+            return False
+        start_action,cpu = _now(),time.thread_time()
+        _core.action('ManipulatorsController.Translator.Move '+name)
+        done = _now()
+        _stall(run['report'],'move_command',start_action,done,time.thread_time()-cpu)
+        run['commands'].append(1000*(done-start_action))
+    finally:
+        if _core.view_scene()!=run['view']:
+            raise RuntimeError('Page changed, inspect camera and arrow step')
+        try:
+            Scene.set_camera(cam['position'],cam['target'],cam['type'])
+        finally:
+            _set_arrow(unit,previous)
+        if Scene.viewports()!=[view]:
+            raise RuntimeError('Camera not restored exactly')
+    return True
+
+
+def _point_input(run,f):
+    ds = run['ds']
+    owners = ds.selector().selected().ordered_ids
+    if len(owners)!=1 or str(owners[0])!=run['control']:
+        raise ValueError('Selected point changed')
+    data = Pose._data_id(ds,owners[0],'Transform','global_position')
+    value = Pose._read_value(ds,data,f).reshape(3).tolist()
+    if not all(map(math.isfinite,value)):
+        raise ValueError('Non-finite control position')
+    return (f,*value)
+
+
+def _point_context(run):
+    from . import Actions, Animation
+    from shiboken6 import isValid
+    switch,physics,unit,domain,manager,vp,trajectory,player = run['items']
+    bounds = run['view'].animation_boundary()
+    if (bounds.first_frame>run['first'] or bounds.last_frame<run['last']
+            or len(Timeline.selection()['frames'])>1 or Animation.additive_layers()['count']
+            or not all(map(isValid,run['items']))
+            or vp.property('isTracking') is not False or vp.property('isAlignCameraLocked') is not False
+            or trajectory.property('active') is not False or not trajectory.isVisible()
+            or not switch.isVisible() or not physics.isVisible() or switch.activeTriggerButtonIndex()!=1
+            or manager.property('isAutoPhysicsEnabled') is not False or player.property('isPlaying') is not False
+            or Actions.ik_settings()['ExperimentalIkSolve'] or _point_modes(domain)!=run['modes']
+            or any(v['active'] for v in Scene.cameras())
+            or Scene.viewports()!=[run['camera']] or unit.property('value')!=run['arrow']
+            or [str(o) for o in run['ds'].selector().selected().ordered_ids]!=[run['control']]):
+        raise ValueError('Selection, settings, camera or manipulator changed')
+
+
+def _point_edit(run,f,goal):
+    from . import IK
+    _point_context(run)
+    ds,r = run['ds'],run['report']
+    if _point_input(run,f)!=run['expected'][f]:
+        raise ValueError('Controller changed or undone')
+    current = run['expected'][f][1:]
+    distance = math.dist(current,goal)
+    if not math.isfinite(distance) or distance>1000:
+        raise ValueError('Invalid point displacement')
+    if 'drag' in run and 'released' not in run and distance<.1:
+        r['small_moves'] += 1
+        run['waiting_move'] = True
+        return None
+    if run.pop('waiting_move',False) and run['stamps'] and _now()-run['stamps'][-1]>1.5/r['fps']:
+        run['input_gaps'] = run.get('input_gaps',0)+1
+    if distance>.001:
+        ctx = IK._Pose(f)
+        ctx._validate_tracks([ctx.point(ds.selector().selected().ordered_ids[0])],False)
+        if run.get('cancel') or _now()>=run['deadline']:
+            raise TimeoutError('Interrupted before native translation')
+        t,cpu = _now(),time.thread_time()
+        if distance<.1 or not _translate(run,[b-a for a,b in zip(current,goal)]):
+            if distance>=.1:
+                r['alignment_fallbacks'] += 1
+            r['fine_writes'] += 1
+            Pose.set_transform(run['control'],position=goal,frame=f)
+        end = _now()
+        _stall(r,'native',t,end,time.thread_time()-cpu)
+    actual = _point_input(run,f)
+    if distance>.001 and actual!=run['expected'][f]:
+        run['native'].append(1000*(end-t))
+        r['writes'] += 1
+        r['held_writes'] += int(run['held'])
+    error = math.dist(actual[1:],goal)
+    run['expected'][f] = actual
+    r.update(goal=goal,actual=list(actual[1:]),before=list(current),peak_error=max(r['peak_error'],error))
+    return error<=.001 and ds.get_current_frame()==f and L._layout(ds)==run['layout']
+
+
+def _point_items():
+    switch,physics,trajectory = [],[],[]
+    for item in _host._items(_host._window().contentItem()):
+        if not item.isVisible():
+            continue
+        if item.metaObject().className().split('_QML')[0]=='AutoPhysics':
+            physics.append(item)
+        if item.metaObject().className().startswith('TrajectoryEditMode_'):
+            trajectory.append(item)
+        if (item.metaObject().indexOfProperty('switchName')>=0 and
+                _host._eval('switchName',item)=='Manipulators.ActiveManipulator'):
+            switch.append(item)
+    if len(switch)!=1 or len(physics)!=1 or len(trajectory)!=1:
+        raise ValueError('Show the main translation and physics toolbars')
+    unit = _host._eval(_ARROW)
+    if unit is None or not hasattr(unit,'setFloatValue') or not .1<=unit.property('value')<=1000:
+        raise _core.CapabilityError('Unsupported arrow step control')
+    return (switch[0],physics[0],unit,_host._eval('viewModel.currentSceneView.toolbarManager.domainState'),
+            _host._eval('toolManager',physics[0]),
+            _host._eval('viewModel.currentSceneView.viewportManager.activeViewport'),trajectory[0],
+            _host._eval('viewModel.currentSceneView.timelineViewModel.topBar.playerContext'))
+
+
+def _prepare_ui():
+    """Move one Qt JavaScript collection into preflight. Keep context alive for PySide."""
+    from PySide6.QtQml import QQmlEngine
+    from shiboken6 import isValid
+    context = QQmlEngine.contextForObject(_host._window())
+    engine = context.engine() if context else None
+    if engine is None or not isValid(engine):
+        raise _core.CapabilityError('Qt UI engine unavailable')
+    started = _now()
+    engine.collectGarbage()
+    return round(1000*(_now()-started),3)
+
+
+def _save_window(period,seconds):
+    """Estimate a conflict only for a caller-confirmed interval and matching local log."""
+    if period is None:
+        return None
+    import datetime
+    from . import Jobs
+    try:
+        with Jobs._log().open('rb') as stream:
+            stream.seek(max(0,stream.seek(0,2)-1048576))
+            data = stream.read(1048576)
+    except (OSError,KeyError):
+        data = b''
+    stamps = []
+    for line in reversed(data.splitlines()):
+        if line[23:]!=b' Autosaving...':
+            continue
+        try:
+            dt = datetime.datetime.strptime(line[:23].decode('ascii'),'%Y-%m-%d %H:%M:%S,%f')
+            stamps.append(dt.timestamp())
+        except (ValueError,OSError,OverflowError):
+            continue
+        if len(stamps)==2:
+            break
+    if len(stamps)==2:
+        gap = stamps[0]-stamps[1]
+        age = time.time()-stamps[0]
+        steps = round(gap/period)
+        if 1<=steps<=4 and abs(gap-period*steps)<=1 and 0<=age<=period*2:
+            remaining = period-age%period
+            return dict(state='risk' if remaining<=seconds+3 or remaining>=period-3 else 'clear',
+                        next_seconds=round(remaining,2))
+    return dict(state='unknown',next_seconds=None)
+
+
+def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
+                 scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,apply=False):
+    """Preview or move one selected rig point by native screen commands, restoring view and step per write."""
+    from . import IK, Viewport
+    drag = targets is None
+    if autosave_period is not None and (type(autosave_period)!=int or not 30<=autosave_period<=86400):
+        raise ValueError('Confirm the host autosave interval in seconds')
+    if (type(apply)!=bool or type(pace_display)!=bool or type(prepare_ui)!=bool
+            or _take is not None or _proxy is not None or not isinstance(control,str) or not control or type(scale) not in (int,float) or not 0<scale<=10
+            or type(depth_step) not in (int,float) or not 0<=depth_step<=100
+            or type(timeout) not in (int,float) or not 1<=timeout<=3600
+            or (drag and first is not None) or (not drag and (first is None
+                or not isinstance(targets,(list,tuple)) or not 2<=len(targets)<=900))):
+        raise ValueError('Select one rig point and use a gesture or 2..900 consecutive targets and first')
+    axes = _plane(horizontal,vertical)
+    goals = [] if drag else [L.g.vector(v).tolist() for v in targets]
+    F._guard()
+    ds = _core.domain_scene()
+    first = Pose._frame(first,ds)
+    last = first if drag else Pose._frame(first+len(goals)-1,ds)
+    initial,final = (max(0,first-1),max(1,first)) if drag else (first,last)
+    _length(initial,final,1,fps)
+    Pose._frame(final,ds)
+    bounds = Timeline.info()
+    if first<bounds['first'] or last>bounds['last']:
+        raise ValueError('Set playback range to include all targets and wait for interpolation before starting')
+    view,options,items = Scene.viewports(),Viewport.controls(),_point_items()
+    if (len(view)!=1 or view[0]['mode'] not in ('PointController','AutoPosing')
+            or any(v['active'] for v in Scene.cameras())
+            or options['edit']!='frame' or options['coordinates']!='global'
+            or options['manipulator']!='translate' or options['tracking'] or options['align_lock']
+            or options['trajectory_edit'] or options['on_change']!='none'
+            or len(Timeline.selection()['frames'])>1):
+        raise ValueError('Use one untracked point or AutoPosing viewport, current frame, global translate and no auto-key')
+    ctx = IK._Pose(first)
+    obj = ctx.point(control)
+    uid = str(obj)
+    frames = range(first,last+1)
+    ids = ctx._validate_tracks([obj],False)
+    layout = L._layout(ds)
+    if any(not set(frames)<=layout[str(k)] for k in ids):
+        raise ValueError('Bake the driven tracks first')
+    expected = LiveIK._positions(ds,[uid],frames)
+    anchor = list(expected[first][1:])
+    distances = [math.dist(expected[f][1:],g) for f,g in zip(frames,goals)]
+    if any(d>1000 for d in distances):
+        raise ValueError('Unsupported translation distance')
+    opts = dict(control=uid,view=_core.view_scene(),first=first,last=last,camera=view[0],
+                arrow=items[2].property('value'),items=items,modes=_point_modes(items[3]),ds=ds)
+    _point_context(opts)
+    window = _save_window(autosave_period,timeout if drag else len(goals)/fps)
+    if not apply:
+        return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0,
+                    save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
+    if window and window['state']!='clear':
+        raise ValueError('Unconfirmed or conflicting autosave window. Inspect preview before starting')
+    outside = LiveIK._outside(ds,first,last)
+    prepare_ms = _prepare_ui() if prepare_ui else 0.
+    if opts['view']!=_core.view_scene() or ds!=_core.domain_scene():
+        raise RuntimeError('Page changed during preparation')
+    _point_context(opts)
+    if window:
+        window = _save_window(autosave_period,timeout if drag else len(goals)/fps)
+        if window['state']!='clear':
+            raise ValueError('Autosave window changed during preparation')
+    start(initial,final,scrub=drag,fps=fps,timeout=timeout)
+    run = L._active
+    run['timer'].setInterval(1)
+    run.update(tick=_joint_tick,frame=ds.get_current_frame(),goals=goals,expected=expected,commands=[],
+               swap_wait=1.5/fps if pace_display else 0.,late=[],native=[],outside=outside,
+               layout=layout,next_due=0.,**opts)
+    run['report'].update(mode='point_drag' if drag else 'point_sequence',first=first,last_frame=last,
+                         save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
+                         stall_count=0,worst_stalls=[],pace_display=pace_display,peak_error=0.,held_writes=0,
+                         anchor=anchor,small_moves=0,fine_writes=0,alignment_fallbacks=0,requested=None if drag else len(goals))
+    if drag:
+        run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
+        run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
     return status()

@@ -283,3 +283,63 @@ class InteractiveTests(unittest.TestCase):
             I._joint_solution(base,[2,1,10])
         with self.assertRaises(ValueError):
             I._joint_solution([(a,),(b,),(2*b-a,)],[2,1,1])
+
+    def test_native_view_direction(self):
+        for dx in (-1,0,1):
+            for dy in (-.7,0,.7):
+                for dz in (-.4,0,.4):
+                    if dx==dy==dz==0:
+                        continue
+                    d = (dx,dy,dz)
+                    name,axis,length = I._direction(d)
+                    self.assertAlmostEqual(math.hypot(*axis),1)
+                    cam = dict(position=axis,target=[0.,0.,0.])
+                    self.assertLess(I._aim_error(cam,name,length,d),1e-9)
+        for d in [(0,0,0),(.099,0,0),(1001,0,0),(math.nan,0,0)]:
+            with self.assertRaises(ValueError):
+                I._direction(d)
+        self.assertTrue(math.isinf(I._aim_error(dict(position=[0,1,0],target=[0]*3),'Up',1,[0,1,0])))
+
+    def test_native_point_options(self):
+        for kwargs in [dict(first=1),dict(targets=[]),dict(targets=[[1,2,3]],first=0),
+                       dict(scale=math.inf),dict(depth_step=math.nan),dict(timeout=0),
+                       dict(pace_display=1),dict(apply=1),dict(prepare_ui=1)]:
+            with self.assertRaises(ValueError):
+                I.native_point('hand',**kwargs)
+
+    def test_native_restore_on_dispatch_exception(self):
+        from unittest.mock import Mock
+        unit = Mock()
+        unit.property.side_effect = lambda k: unit.setFloatValue.call_args.args[0]
+        cam = dict(position=[0,0,7],target=[0,0,0],type='PERSPECTIVE')
+        view = dict(camera=cam)
+        run = dict(items=[None,None,unit],arrow=5.,view='owned',camera=view)
+        with patch.object(L,'_active',run),patch.object(_core,'view_scene',return_value='owned'), \
+                patch.object(I.Scene,'viewports',return_value=[view]),patch.object(I.Scene,'set_camera') as camera, \
+                patch.object(_core,'action',side_effect=RuntimeError('rejected')) as action:
+            with self.assertRaisesRegex(RuntimeError,'rejected'):
+                I._translate(run,[1.,0.,0.])
+        action.assert_called_once()
+        camera.assert_called_with(cam['position'],cam['target'],cam['type'])
+        unit.setFloatValue.assert_called_with(5.)
+
+    def test_optional_save_window(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        import datetime
+        from CascadeurTools import Jobs
+        self.assertIsNone(I._save_window(None,60))
+        for v in (True,29,60.0,86401):
+            with self.assertRaises(ValueError):
+                I.native_point('hand',autosave_period=v)
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/'test.log'
+            now = datetime.datetime(2026,1,6,12,0,50).timestamp()
+            with patch.object(Jobs,'_log',return_value=path),patch.object(I.time,'time',return_value=now):
+                self.assertEqual(I._save_window(300,10)['state'],'unknown')
+                path.write_bytes(b'2026-01-06 11:50:00,000 Autosaving...\r\n'
+                                 b'2026-01-06 12:00:00,000 Autosaving...\r\n')
+                self.assertEqual(I._save_window(300,240),dict(state='clear',next_seconds=250.))
+                self.assertEqual(I._save_window(300,248)['state'],'risk')
+                self.assertEqual(I._save_window(240,10)['state'],'unknown')
+                self.assertEqual(I._save_window(30,10)['state'],'unknown')

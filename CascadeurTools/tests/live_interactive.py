@@ -159,7 +159,24 @@ def rig_drag(*,confirm=False,seconds=12):
     return report
 
 
-def _gesture(s,w,page,seconds,link):
+def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,autosave_period=None):
+    """Run an oblique three-axis gesture on an already selected, test-owned Quinn hand."""
+    from .. import Scene
+    h.guard()
+    s,w = h._state,_host._window()
+    if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or w.width()<980
+            or w.height()<600 or 'scrub_timer' in s or 'native_timer' in s or not 2<=seconds<=30
+            or type(interval)!=int or not 2<=interval<=32 or not .001<=scale<=.15 or type(circular)!=bool
+            or [row['id'] for row in Scene.selection()]!=[s['tip']]):
+        raise ValueError('Prepare a selected hand on the visible Quinn test page')
+    s.pop('probe_error',None)
+    report = InteractiveIK.native_point(s['tip'],horizontal=(1,1,0),vertical=(-1,1,2),
+                scale=scale,depth_step=.35,timeout=seconds+15,autosave_period=autosave_period,apply=True)
+    _gesture(s,w,s['test'],seconds,None,interval,circular)
+    return report
+
+
+def _gesture(s,w,page,seconds,link,interval=13,circular=False):
     from time import perf_counter
     from PySide6.QtCore import Qt,QPoint,QTimer,QEvent
     from PySide6.QtGui import QGuiApplication,QMouseEvent,QWheelEvent
@@ -183,7 +200,11 @@ def _gesture(s,w,page,seconds,link):
             if press:
                 start = t
             u = min(1.,(t-start)/seconds)
-            p = QPoint(500+round(76*math.sin(15*u)),360-round(63*math.sin(21*u)))
+            if circular:
+                angle = 2.5*(t-start)
+                p = QPoint(430+round(70*math.cos(angle)),360-round(70*math.sin(angle)))
+            else:
+                p = QPoint(500+round(76*math.sin(15*u)),360-round(63*math.sin(21*u)))
             kind = (QEvent.MouseButtonPress if press else
                     QEvent.MouseButtonRelease if u==1. else QEvent.MouseMove)
             mod = Qt.ShiftModifier if .31<u<.47 else Qt.NoModifier
@@ -209,4 +230,89 @@ def _gesture(s,w,page,seconds,link):
                 if ('probe_error' in s or _core.view_scene()!=page) and L._active is owner:
                     InteractiveIK.stop()
     timer.timeout.connect(tick)
-    timer.start(13)
+    timer.start(interval)
+
+
+def native_gesture(x,y,*,moves=160,interval=32,confirm=False):
+    """Time an inspected translate handle in the visible, owned Quinn tab only."""
+    from time import perf_counter as clock
+    from PySide6.QtCore import Qt, QPoint, QTimer
+    from PySide6.QtTest import QTest
+    from .. import _core, Scene, Viewport, Timeline, IKConstraints as L, Pose
+    h.guard()
+    s,w = h._state,_host._window()
+    if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or
+            any(type(v)!=int for v in (x,y,moves,interval)) or
+            not 80<=x<w.width()*.61 or not 190<=y<w.height()*.65 or
+            'native_timer' in s or 'scrub_timer' in s or L._active or L._busy()
+            or [v['id'] for v in Scene.selection()]!=[s['tip']]
+            or Viewport.controls()['manipulator']!='translate' or
+            not 10<=moves<=480 or not 12<=interval<=100):
+        raise ValueError('Confirm a visible Quinn translate handle and selected hand')
+    frame = Timeline.current_frame()
+    def read():
+        return Pose.get_transform(s['tip'],frame=frame)['position']
+    point = QPoint(x,y)
+    left = Qt.LeftButton
+    timer = QTimer(w)
+    timer.setTimerType(Qt.PreciseTimer)
+    hold = False
+    size = w.size()
+    samples,swaps = [],[]
+    out = s['native_gesture'] = dict(initial=read(),samples=samples,swaps=swaps,finished=False)
+    def swapped():
+        if hold:
+            swaps.append(clock())
+    def tick():
+        nonlocal point,hold
+        if out.get('running'):
+            return
+        out['running'] = True
+        done = True
+        try:
+            h.guard()
+            if (not w.isExposed() or w.size()!=size or L._active or
+                    _core.domain_scene().get_current_frame()!=frame or
+                    [v['id'] for v in Scene.selection()]!=[s['tip']]):
+                raise ValueError('Gesture context changed')
+            n = len(samples)
+            if not hold:
+                QTest.mouseMove(w,point,1)
+                hold = True
+                start = clock()
+                QTest.mousePress(w,left,Qt.NoModifier,point,1)
+                out['press_ms'] = (clock()-start)*1000
+            elif n<moves:
+                u = (n+1)/moves
+                point = QPoint(x+round(16*math.sin(14*u)),y-round(12*math.sin(19*u)))
+                start = clock()
+                QTest.mouseMove(w,point,1)
+                end = clock()
+                samples.append((start,end,read()))
+            else:
+                return
+            done = False
+        except Exception as exc:
+            out['error'] = str(exc)
+        finally:
+            if done:
+                timer.stop()
+                w.frameSwapped.disconnect(swapped)
+                try:
+                    if hold:
+                        hold = False
+                        start = clock()
+                        QTest.mouseRelease(w,left,Qt.NoModifier,point,1)
+                        out['release_ms'] = (clock()-start)*1000
+                    h.guard()
+                    out['final'] = read()
+                finally:
+                    timer.deleteLater()
+                    s.pop('native_timer',None)
+                    out['finished'] = True
+            out['running'] = False
+    timer.timeout.connect(tick)
+    w.frameSwapped.connect(swapped,Qt.QueuedConnection)
+    s['native_timer'] = timer
+    timer.start(interval)
+    return 'armed'
