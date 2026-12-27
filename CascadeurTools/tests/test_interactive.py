@@ -544,3 +544,57 @@ class InteractiveTests(unittest.TestCase):
             run['window'].requestUpdate.assert_called_once()
             edit.assert_not_called()
             self.assertEqual(run['report']['swapped'],1)
+
+    def test_performance_core_selection(self):
+        import struct
+        def core(i,physical,tier,flags=0,group=0):
+            return struct.pack('<IIIH6B',20,0,i,group,i,physical,0,0,tier,flags)
+        p = b''.join(core(i,i//2,1) for i in range(8))
+        e = core(8,4,0)
+        self.assertEqual(I._performance_mask(p+e,511),0x55)
+        self.assertEqual(I._performance_mask(p+e,510),0x56)
+        self.assertEqual(I._performance_mask(p+e+core(9,5,1,2),1023),0x55)
+        for invalid in [p,p+e[:-1],p+e+core(1,1,1,group=1),p[:40]+e]:
+            with self.assertRaises(ValueError):
+                I._performance_mask(invalid,511)
+
+    def test_parallel_requires_native_clock(self):
+        for n in (0.,True,1,2,4,6,8,-1,32):
+            with self.assertRaises(ValueError):
+                I.native_point('hand',parallel_limit=n)
+
+    def test_scoped_scheduler_cleanup(self):
+        from unittest.mock import Mock
+        for foreign in (True,False):
+            s = I._Schedule.__new__(I._Schedule)
+            s.handle,s.owner,s.before,s.thread = 18,11,28,99
+            s.original,s.priority,s.mask = 255,0,85
+            s.raised = s.changed = True
+            s.lib,s.k = Mock(),Mock()
+            s.lib.ct_parallelism.return_value = 28
+            s.k.GetCurrentThreadId.return_value = 11
+            s.k.GetThreadPriority.side_effect = [2,2] if foreign else [1,0]
+            s.affinity = Mock(side_effect=[7,7] if foreign else [85,255])
+            report = {}
+            if foreign:
+                with self.assertRaises(RuntimeError):
+                    s.close(report)
+                s.k.SetThreadPriority.assert_not_called()
+                s.k.SetThreadAffinityMask.assert_not_called()
+            else:
+                s.close(report)
+                s.k.SetThreadPriority.assert_called_once_with(99,0)
+                s.k.SetThreadAffinityMask.assert_called_once_with(99,255)
+            self.assertEqual(report['scheduler_restored'],not foreign)
+            s.lib.ct_release.assert_called_once_with(18)
+
+    def test_redraw_does_not_increment_pose_count(self):
+        from unittest.mock import Mock
+        run = dict(report=dict(shown=11,render_requests=0),window=Mock())
+        I._keep_rendering(run)
+        with patch.object(L,'_active',run):
+            I._keep_rendering(run)
+            run['released_done'] = True
+            I._keep_rendering(run)
+        run['window'].requestUpdate.assert_called_once()
+        self.assertEqual(run['report'],dict(shown=11,render_requests=1))

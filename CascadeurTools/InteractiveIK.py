@@ -162,6 +162,13 @@ def _controls(run):
             if run is not L._active or window!=run['window']:
                 return False
             kind = event.type()
+            if (run.get('test_input') and event.spontaneous() and kind in
+                    (QEvent.Type.MouseMove,QEvent.Type.MouseButtonPress,QEvent.Type.MouseButtonRelease,QEvent.Type.Wheel)):
+                # The gesture harness owns only synthetic input. A real click
+                # must yield control, never change the recorded trajectory.
+                if kind!=QEvent.Type.MouseMove or event.buttons():
+                    run['cancel'] = True
+                return False
             if 'drag' in run and run['held'] and kind==QEvent.Type.WindowDeactivate:
                 run['cancel'] = True
                 return False
@@ -272,14 +279,20 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
                 run['filter'].deleteLater()
             if 'clock' in run:
                 run['clock'].close()
+            if run.get('render_connection'):
+                window.disconnect(run['render_connection'])
             if run.get('sync_connection'):
                 window.disconnect(run['sync_connection'])
             if run.get('connected'):
                 window.frameSwapped.disconnect(swapped)
         finally:
             try:
-                if 'owned_range' in run:
-                    _restore_range(run)
+                try:
+                    if 'schedule' in run:
+                        run['schedule'].close(r)
+                finally:
+                    if 'owned_range' in run:
+                        _restore_range(run)
             finally:
                 if run.get('outliner'):
                     _restore_outliner(run['outliner'],r)
@@ -1053,6 +1066,125 @@ def _follow_point(run,f):
         run['report']['range_changes'] += 1
 
 
+def _performance_mask(data,allowed):
+    """Select a single logical processor per fast physical core in group zero."""
+    import struct
+    pos = 0
+    cores = []
+    while pos<len(data):
+        size,kind = struct.unpack_from('<II',data,pos)
+        if size<8 or pos+size>len(data):
+            raise ValueError('Invalid processor topology')
+        if kind==0:
+            if size<20:
+                raise ValueError('Truncated CPU set')
+            group,lp,core,_,_,tier,flags = struct.unpack_from('<H6B',data,pos+12)
+            if group:
+                raise ValueError('Multiple processor groups are not supported')
+            if allowed&(1<<lp) and not flags&2:
+                cores.append((tier,core,lp))
+        pos += size
+    levels = {t for t,_,_ in cores}
+    if len(levels)<2:
+        raise ValueError('Requires a hybrid CPU with multiple available performance classes')
+    selected = {}
+    for tier,core,lp in sorted(cores):
+        if tier==max(levels):
+            selected.setdefault(core,lp)
+    if len(selected)<4:
+        raise ValueError('Fewer than four available performance cores')
+    return sum(1<<lp for lp in selected.values())
+
+
+class _Schedule:
+    """Optional GUI-thread placement and scoped TBB cap for a dedicated host."""
+    def __init__(self,limit):
+        import ctypes as ct
+        import sys
+        from pathlib import Path
+        if sys.platform!='win32' or ct.sizeof(ct.c_void_p)!=8:
+            raise _core.CapabilityError('Scheduling requires x64 Windows')
+        self.limit = limit
+        self.k = k = ct.WinDLL('kernel32',use_last_error=True)
+        self.thread = ct.c_void_p(-2)
+        self.owner = k.GetCurrentThreadId()
+        self.handle = None
+        self.changed = self.raised = False
+        k.SetThreadAffinityMask.restype = ct.c_size_t
+        k.SetThreadAffinityMask.argtypes = [ct.c_void_p,ct.c_size_t]
+        self.original = self.affinity()
+        self.priority = k.GetThreadPriority(self.thread)
+        if self.priority!=0:
+            raise ValueError('Requires a normal priority GUI thread')
+        needed = ct.c_ulong()
+        for query,handle in [(k.GetThreadSelectedCpuSets,self.thread),
+                             (k.GetProcessDefaultCpuSets,ct.c_void_p(-1))]:
+            if not query(handle,None,0,ct.byref(needed)) or needed.value:
+                raise ValueError('Existing CPU set policy or unavailable query')
+        query = k.GetSystemCpuSetInformation
+        query(None,0,ct.byref(needed),None,0)
+        info = ct.create_string_buffer(needed.value)
+        if not query(info,len(info),ct.byref(needed),None,0):
+            raise ct.WinError(ct.get_last_error())
+        self.mask = _performance_mask(info.raw[:needed.value],self.original)
+        path = Path(__file__).resolve().parent/'extras'/'CTFrameClock'/'CTParallel.dll'
+        if not path.is_file() or path.is_symlink():
+            raise _core.CapabilityError('Build CTParallel before enabling the scheduler')
+        k.GetModuleHandleW.restype = ct.c_void_p
+        module = k.GetModuleHandleW('tbb.dll')
+        if not module or ct.CDLL('tbb.dll',handle=module).TBB_runtime_interface_version()!=11103:
+            raise _core.CapabilityError('Requires an already loaded TBB runtime with interface 11103')
+        self.lib = lib = ct.CDLL(str(path))
+        lib.ct_limit.argtypes = [ct.c_int]
+        lib.ct_limit.restype = ct.c_void_p
+        lib.ct_release.argtypes = [ct.c_void_p]
+        lib.ct_release.restype = None
+        self.before = lib.ct_parallelism()
+        if lib.ct_tbb_version()!=11103 or limit>self.before:
+            raise _core.CapabilityError('Incompatible scheduler or existing lower parallelism cap')
+
+    def affinity(self):
+        import ctypes as ct
+        group = (ct.c_size_t*2)()
+        if not self.k.GetThreadGroupAffinity(self.thread,ct.byref(group)) or group[1]&65535:
+            raise _core.CapabilityError('Cannot verify GUI processor group')
+        return group[0]
+
+    def enter(self,report):
+        k = self.k
+        if k.GetCurrentThreadId()!=self.owner or self.affinity()!=self.original:
+            raise RuntimeError('GUI thread changed during preparation')
+        report['scheduler'] = dict(previous=self.before,limit=self.limit,cores=bin(self.mask).count('1'))
+        self.handle = self.lib.ct_limit(self.limit)
+        if not self.handle or self.lib.ct_parallelism()!=self.limit:
+            raise RuntimeError('TBB cap unavailable')
+        if not k.SetThreadAffinityMask(self.thread,self.mask):
+            raise RuntimeError('Cannot select performance cores')
+        self.changed = True
+        if k.GetThreadPriority(self.thread)!=0 or not k.SetThreadPriority(self.thread,1):
+            raise RuntimeError('Cannot adjust GUI priority')
+        self.raised = True
+
+    def close(self,report):
+        k = self.k
+        try:
+            if k.GetCurrentThreadId()!=self.owner:
+                raise RuntimeError('GUI thread ownership lost')
+            if self.raised and k.GetThreadPriority(self.thread)==1:
+                k.SetThreadPriority(self.thread,self.priority)
+            if self.changed and self.affinity()==self.mask:
+                k.SetThreadAffinityMask(self.thread,self.original)
+        finally:
+            if self.handle:
+                self.lib.ct_release(self.handle)
+                self.handle = None
+        ok = (self.lib.ct_parallelism()==self.before and self.affinity()==self.original
+              and k.GetThreadPriority(self.thread)==self.priority)
+        report['scheduler_restored'] = ok
+        if not ok:
+            raise RuntimeError('Check GUI scheduling and TBB state after cleanup')
+
+
 class _FrameClock:
     """Time native Qt Quick signals without calling Python on the render thread."""
     def __init__(self):
@@ -1137,12 +1269,27 @@ def _render_report(run,state):
     return True
 
 
+def _keep_rendering(run):
+    """Keep Qt's render loop warm between active edits without counting redraws."""
+    if run is not L._active or 'released_done' in run or run.get('cancel'):
+        return
+    if 'drag' in run:
+        return
+    run['window'].update()
+    run['window'].requestUpdate()
+    run['report']['render_requests'] += 1
+
+
 def _prepare_display(run):
     from PySide6.QtCore import Qt
     r = run['report']
     r['synced'] = 0
     run['event_times'] = []
     run['sync_connection'] = run['window'].afterSynchronizing.connect(lambda:_synced(run),Qt.QueuedConnection)
+    if 'schedule' in run:
+        r['render_requests'] = 0
+        run['render_connection'] = run['window'].frameSwapped.connect(
+            lambda:_keep_rendering(run),Qt.QueuedConnection)
 
 
 def _synced(run):
@@ -1207,6 +1354,8 @@ def _joint_tick(run):
                 return _finish(run,'unconfirmed_display')
             return
         drag = 'drag' in run
+        if drag and run.get('test_input') and not run['window'].isActive():
+            return _finish(run,'interrupted')
         if drag and run['requested'] is None:
             return
         lead = min(.010,.30/r['fps']) if 'control' in run and not drag else 0.
@@ -1697,10 +1846,12 @@ def _save_window(period,seconds):
 
 def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
                  scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,quiet_outliner=False,
-                 timeline_window=0,pipeline=False,render_clock=False,apply=False):
+                 timeline_window=0,pipeline=False,render_clock=False,parallel_limit=0,apply=False):
     """Move a selected rig point with view restoration. A timeline window reverses sequences. Pipeline overlaps rendering."""
     from . import IK, Viewport
     drag = targets is None
+    if type(parallel_limit)!=int or parallel_limit not in (0,6,8) or parallel_limit and not render_clock:
+        raise ValueError('Use parallel_limit=0 or a dedicated host with render_clock and 6 or 8')
     if type(render_clock)!=bool or render_clock and not pipeline:
         raise ValueError('render_clock requires a display-paced pipeline')
     if (type(timeline_window)!=int or timeline_window!=0 and not 8<=timeline_window<=900
@@ -1753,12 +1904,13 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
     _point_context(opts)
     lease = (*_outliner_filter(),'CT_'+uuid.uuid4().hex) if quiet_outliner else None
     clock = _FrameClock() if render_clock else None
+    schedule = _Schedule(parallel_limit) if parallel_limit else None
     duration = timeout if drag else len(goals)/fps+int(bool(timeline_window))
     window = _save_window(autosave_period,duration)
     if not apply:
         return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0,
                     quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,render_clock=render_clock,
-                    order='current' if drag else 'descending' if timeline_window else 'ascending',save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
+                    parallel_limit=parallel_limit,order='current' if drag else 'descending' if timeline_window else 'ascending',save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
     if window and window['state']!='clear':
         raise ValueError('Unconfirmed or conflicting autosave window. Inspect preview before starting')
     outside = LiveIK._outside(ds,first,last)
@@ -1787,6 +1939,9 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
         run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
         run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
     try:
+        if schedule:
+            run['schedule'] = schedule
+            schedule.enter(run['report'])
         if clock:
             run['clock'] = clock
             clock.attach(run['window'])

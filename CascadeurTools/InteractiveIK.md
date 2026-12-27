@@ -29,6 +29,49 @@ preview = ct.InteractiveIK.native_point(point, **opts)
 ct.InteractiveIK.native_point(point, **opts, apply=True)
 ```
 
+### 可选的 Windows 线程调度
+
+仅在独立、空闲的测试宿主中启用。需要 Windows x64、单处理器组的混合架构 CPU、至少四个可用性能核心、普通优先级的 GUI 线程、无预设 CPU 集，以及下节的 Qt 计时模块。已实测 Cascadeur 2026.2.3、Qt 6.5.3、i7-14700K。默认 `parallel_limit=0`，不更改线程设置。不能满足条件时保持默认。
+
+1. 按下节编译 CTFrameClock，再从 [Intel TBB 2020.3 发布页](https://github.com/uxlfoundation/oneTBB/releases/tag/v2020.3) 获取匹配的头文件和导入库。仅使用宿主已经加载的 `tbb.dll`，要求运行时接口 11103。不要复制 SDK 运行库到宿主目录。用 MSVC x64 开发者 PowerShell，在 `CascadeurTools/extras/CTFrameClock` 中执行下列命令，`TBBROOT` 指向包含 include 和 lib 的 SDK 目录。只用自己审核、编译的 DLL。
+2. 在副本预检，所有受影响轨道须已逐帧打键。预检加载本地 DLL 和查询设置，未执行时不会改变调度。等待界面预热后再拖动。序列仍按帧号递增传入目标，按倒序独立提交。
+3. 完成、手动停止和中断后均检查 `scheduler_restored`、`range_restored` 和 `outliner_restored`。如出现 `cleanup_failed`，先检查宿主，不要重发写入。
+
+```powershell
+$t = $env:TBBROOT
+cl.exe /nologo /std:c++17 /EHsc /O2 /MD /LD /I"$t/include" parallel.cpp /link /LIBPATH:"$t/lib/intel64/vc14" tbb.lib /OUT:CTParallel.dll
+```
+
+```python
+point = ct.Scene.selection()[0]["id"]
+opt = dict(quiet_outliner=True, timeline_window=16, pipeline=True,
+           render_clock=True, parallel_limit=6, timeout=150, fps=30)
+# 序列加入下行，拖动时省略
+opt.update(first=1, targets=goals)
+plan = ct.InteractiveIK.native_point(point, **opt)
+# 确认允许倒序写入和临时更改线程设置后
+ct.InteractiveIK.native_point(point, **opt, apply=True)
+# 等结束后单独查询
+r = ct.InteractiveIK.status()
+print(r["state"], r.get("scheduler_restored"), r.get("render"), r.get("cadence_ok"))
+```
+
+显式选 6 或 8 会通过 [TBB global_control](https://www.intel.com/content/www/us/en/docs/onetbb/developer-guide-api-reference/2023-2/global-control.html) 临时限制整个宿主的 TBB 并行度，可能影响同一进程的其他任务。GUI 线程临时使用每个可用性能核心的一个逻辑处理器，优先级调为 Above Normal。不会把进程设为实时优先级。序列还会在换帧后请求重绘，`render_requests` 单独计数。拖动保持按输入刷新。不要同时改系统调度、切页或启动其他操作。测试工具隔离自动手势与真实鼠标输入。窗口失焦、中断或读回偏差超限时请核对最后实际姿势。
+
+**实测**　前台 2558 × 1296，视口项 1854 × 1060，完整 Quinn。Torso、Arm_L、Hand_L 各有 902 个键，单左手主点驱动原生绑定。下表为上限 6、时间轴窗口 16 帧的完整运行。自动拖动使用 Qt 斜向圆周、Shift 和滚轮事件。帧率和最长间隔取自渲染线程。
+
+| 操作 | 命令与换帧 | fps | 最长间隔 ms | 迟到 | 编辑超预算 | 渲染节奏 | GUI 节奏 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 900 帧第 1 轮 | 900 | 30.002 | 41.19 | 0 | 0 | 通过 | 未通过 |
+| 900 帧第 2 轮 | 900 | 30.009 | 42.78 | 0 | 0 | 通过 | 通过 |
+| 120 秒拖动第 1 轮 | 3601 | 29.994 | 62.84 | 2 | 0 | 未通过 | 未通过 |
+| 110 秒补测 | 3300 | 29.989 | 52.61 | 10 | 1 | 未通过 | 未通过 |
+| 120 秒拖动第 2 轮 | 3601 | 30.003 | 42.50 | 0 | 0 | 通过 | 未通过 |
+
+另有两轮在第 277、3242 次写入后中断，未计为完整运行。第二轮完整 120 秒拖动的事件至读回 P95 为 24.28 ms，至原生换帧 P95 为 44.52 ms，GUI 确认有 376 个间隔超过 50 ms。末轮序列撤销仅改变第 1 帧，重做误差为零，控制点最大误差小于 0.000043 cm，手关节小于 0.000217 cm。39,277,800 个蒙皮顶点样本最大残差小于 0.000053 cm。未降低操纵器求解次数。
+
+调度对照中，上限 2 的一条命令耗时约 93 ms，其中约 53 ms 为线程切出后等待重新执行。上限 1 时整轮约 29.09 fps。短时 Windows 线程切换和就绪事件跟踪显示，部分渲染长帧主要耗在等宿主工作线程。没有足够证据定位特定互斥锁。自动保存期间还观察到约 75 ms 回调间隔。保持自动保存开启，尽可能避开已知保存窗口。没有持续零迟到保证。计时与验收口径见下节。
+
 ### 可选的 Qt 渲染线程计时
 
 仅适用于 Windows x64、Qt 6.5.3、与宿主兼容的 MSVC 发行版。可选探针只用 [QQuickWindow 公开信号](https://doc.qt.io/qt-6.5/qquickwindow.html)，通过原生直接连接记录时间，不在渲染线程运行 Python。无需更换 Qt 或安装插件。发布源码，不分发二进制和 Qt SDK。

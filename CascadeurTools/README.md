@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+可选 [Windows 线程调度](InteractiveIK.md#可选的-windows-线程调度) 仅用于独立空闲宿主。在已匹配 Qt 及 TBB 接口 11103 且自行编译两个模块的 Windows x64 混合架构机器，先预检下述参数并加 parallel_limit=6。临时更改 GUI 调度和宿主内 TBB 并行上限。默认 0。停止或中断检查 scheduler_restored，勿同时运行其他任务。900 帧有连续通过记录，长拖动仍偶发迟到。
+
 大窗口单点可在副本试 timeline_window=16, quiet_outliner=True, pipeline=True，预热约 1 秒再拖动。仅在已用匹配 SDK 自行编译可信 CTFrameClock 时加 render_clock=True。默认不加载。分别检查 render.cadence_ok、cadence_ok 和最长间隔，Qt 时间不等于屏幕发光时间。见 [可选的 Qt 渲染线程计时](InteractiveIK.md#可选的-qt-渲染线程计时)。
 
 长序列在场景副本先预检 InteractiveIK.native_point(..., quiet_outliner=True, timeline_window=48, pipeline=True)。目标按正序传，临时窗口使序列倒序提交，最后停在起始帧。正序依赖保持 timeline_window=0。拖动可试 32 帧窗口，等界面稳定再按 Alt 左键。结束检查 range_restored、outliner_restored、synced、swapped、commands、cadence_ok。切勿在操作中改时间轴、切页或重复发写命令。见 [多轨长序列与大窗口](InteractiveIK.md#多轨长序列与大窗口)。
