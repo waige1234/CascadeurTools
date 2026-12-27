@@ -219,6 +219,8 @@ print(ct.Checkpoint.create(root))
 
 ### 连续 IK 及本机跨软件协作
 
+**编辑三维目标**时，给 `InteractiveIK.drag` 传入正数 `depth_step`，可用滚轮或 Shift 加上下移动调节深度。完整角色的独立事务较慢时，可用 [轻量控制链](CascadeurTools/InteractiveIK.md#轻量控制链) 单独编辑，再预检并一次写回人物。临时 Quinn 的轻量页完成 90 次独立提交，耗时 3.019 秒，71 帧晚于计划。完整人物逐帧写入和持续拖动的视口仍无法保证稳定 30 fps。
+
 需要连续查看动作、沿现有手部路径拖动并录制时，参见 [InteractiveIK 使用说明](CascadeurTools/InteractiveIK.md)。在已有 1–32 帧的可见临时副本中，`ct.InteractiveIK.start(1,32,cycles=5)` 会按序显示 160 帧，后续调用 `ct.InteractiveIK.status()` 查看收到的换帧通知。UE 5.8 临时关卡已验证 160 帧蒙皮与深度图同步。轨迹录制和最终提交分开进行。需要按住时就写当前帧，可用 `InteractiveIK.drag(..., apply=True)`，按 Alt + 左键沿自选平面移动。拖动会合并积压的鼠标输入。原生独立事务和高负载下的视口仍无法保证 30 fps。
 
 需要在同一事务里按节拍写入已打键动画时，先读 [FastIK 与已有蒙皮角色](CascadeurTools/FastIK.md)。用 `ct.FastIK.stream(move, 1, 31)` 检查 31 帧的约束与轨道，确认使用临时副本后才加 `apply=True`。主界面会等待本次编辑结束。跨进程接收采用 Windows 本机共享内存，UE 端需要可选的编辑器插件。原生拖动仍用 LiveIK，按住时只读，松开后检查操纵器状态再写回。
@@ -270,7 +272,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、451 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、456 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -285,7 +287,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
 | [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
-| [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 9 | 姿势循环、自选平面拖动写回、轨迹录制、UE 关卡渲染验收 | `start`、`drag`、`record`、`commit`、`level_channel` |
+| [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 14 | 三维拖动、轻量控制链、姿势循环、录制、UE 渲染验收 | `drag`、`proxy_create`、`proxy_capture`、`proxy_commit`、`start`、`record` |
 | [FastIK](CascadeurTools/QUICK_REFERENCE.md#fastik) | 2 | 短事务逐帧写入，已有蒙皮角色的本机双向交换及确认计时 | `channel`、`stream` |
 | [LiveIK](CascadeurTools/QUICK_REFERENCE.md#liveik) | 6 | 播放与拖动只读预览、同帧目标更新、按顺序求解、超时停止和读回统计 | `start`、`update`、`status`、`pause`、`resume`、`stop` |
 | [MotionRelay](CascadeurTools/QUICK_REFERENCE.md#motionrelay) | 7 | 本机目标与姿势交换、UE 和 Blender 坐标转换、逐帧验收及误差报告 | `create`、`submit`、`receive`、`acknowledge`、`report` |

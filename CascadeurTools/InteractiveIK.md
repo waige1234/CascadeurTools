@@ -7,24 +7,59 @@
 | 已有动作按顺序播放 | InteractiveIK.start | 移动播放头，逐次等待 Qt 换帧通知 |
 | 用鼠标选择已有姿势 | start(..., scrub=True) | Alt + 左键水平拖动，合并尚未显示的输入 |
 | 沿已有末端轨迹调整节奏 | record → pending → commit | 采样期间只读求解，确认后另行写键 |
-| 按住时写入当前键 | drag(..., apply=True) | 用 Alt + 左键在给定平面内控制末端，每次有效写入单独提交 |
+| 按住时写入当前键 | drag(..., apply=True) | 用 Alt + 左键在给定平面内或沿法线控制末端，每次有效写入单独提交 |
 | 直接拖动原生操纵器 | [LiveIK.follow 模式](LiveIK.md) | 按住期间预览，松开后写回当前帧 |
 | 长动作分批求解 | LiveIK.start(..., mode="sequence", block_size=20, apply=True) | 每组提前求解并一次写入，组间允许暂停 |
 | 短事务内实时接收外部目标 | [FastIK.stream](FastIK.md) | 单次最长 3 秒动画，编辑期间界面等待 |
 
-## 当前键的平面拖动
+## 当前键的三维拖动
 
 在可见人物副本中，先停止播放并定位到已打键的帧。所有驱动轨道都必须可写，至少两帧。以下调用会写入场景，先备份。
 
 ```python
 import CascadeurTools as ct
 ct.InteractiveIK.drag(["upperarm_Box_l","lowerarm_Box_l"], scale=0.012,
-                      horizontal=(1,0,0), vertical=(0,0,1), apply=True)
+                      horizontal=(1,0,0), vertical=(0,0,1), depth_step=0.35, apply=True)
 ```
 
-在主窗口的视口内按 Alt + 鼠标左键并拖动一次。起点对应当前末端，向右和向上分别沿给定的世界空间正交方向移动。向量自动归一化，scale 为每个 Qt 逻辑像素的场景距离。默认 XY，示例为 XZ。单次手势只有两个自由度，没有视口射线拾取或自动深度推断。此工具接管该手势，不要同时操作原生操纵器。结束前可调用 stop()，已提交的编辑保留。
+在主窗口的视口内按 Alt + 鼠标左键并拖动一次。起点对应当前末端，向右和向上分别沿给定的世界空间正交方向移动。向量自动归一化，scale 为每个 Qt 逻辑像素的场景距离。默认 XY，示例为 XZ。默认 depth_step=0 时只在平面内移动。设为正数后，滚轮每格沿右向量叉乘上向量的方向移动该距离，反向滚动取负。按住 Shift 时上下位移按 scale 计入深度，松开后恢复平面移动，水平移动始终有效。示例中法线为负 Y。可自定正交轴，未做视口拾取。部分宿主会截走修饰键或滚轮，请核对 shift_events、wheel_events、depth 和 actual。此工具接管该手势，不要同时操作原生操纵器。结束前可调用 stop()，已提交的编辑保留。
 
-同一时刻只处理最新输入。查看 status() 的 events、merged、held_writes、writes、peak_error、release_readback_ms 和 release_swap_ms。每次更新重新检查关键帧结构、链、当前帧和输入位置，超出可达范围时停止。目标和实测末端误差须在 0.001 场景单位内。最后一次读回后等待换帧通知，超时可能为 unconfirmed_display。swapped 只计收到的通知，shown 在此模式计成功读回次数。input_readback_ms 从 Qt 收到事件起算，不含硬件、系统队列和事件被阻塞的时间。多次写回可对应同一次换帧。
+同一时刻只处理最新输入。查看 status() 的 events、merged、held_writes、writes、peak_error、release_readback_ms 和 release_swap_ms。每次更新重新检查关键帧结构、链、当前帧和输入位置，超出可达范围时停止。目标和实测末端误差须在 0.001 场景单位内。最后一次读回后等待换帧通知，超时可能为 unconfirmed_display。swapped 只计收到的通知，shown 在此模式计成功读回次数。input_readback_ms 从 Qt 收到事件起算，不含硬件、系统队列和事件被阻塞的时间。input_swap_ms 从对应的最新输入计至下次 Qt 换帧回调。多次写回可对应同一次通知，不能证明该姿势已显示或测出屏幕发光时间。
+
+## 轻量控制链
+
+在完整人物的可丢弃副本里，先烘焙目标区间内所有驱动轨道。新页只复制控制点位置、连线及可选的首帧静态标记，不会跟随显示人物蒙皮。以下各段分次运行，等待切页和异步拖动结束。MCP 调用间请保存返回的 token，核对与本次会话一致。
+
+```python
+ik = ct.InteractiveIK
+link = ik.proxy_create(["upperarm_Box_l","lowerarm_Box_l"], 1, 31, confirm=True)
+token = link["token"]
+```
+
+在轻量页中选定帧。使用 Alt 加左键，或显式指定 plain_proxy=True 后在主窗左侧视口中部直接按左键。后者按窗口坐标限制起点，避开工具栏和面板。也可用 LiveIK 的 sequence 模式在该页按帧编辑，block_size=1 对每个发生变化的帧独立提交。
+
+```python
+ik.drag(link["points"], scale=.01, depth_step=.35, plain_proxy=True, apply=True)
+# 松开后另查 ik.status()，核对 completed、actual 和 peak_error
+```
+
+```python
+capture = ik.proxy_capture(token)
+print(capture["frames"])
+ct.Scene.activate(ik.proxy_status()["source"])
+```
+
+```python
+preview = ik.proxy_commit(token)
+print(preview)
+# 核对预检、原页和写入范围后另行调用
+report = ik.proxy_commit(token, apply=True)
+print(report)
+```
+
+每次仅保留一条链接。支持 3–32 个有序点或对应的连续盒子，帧号 0–3599，至少两帧，最多 40 个 landmarks。保持链根和段长不变，禁止在两页上另改轨道、重绑或另存。重新激活页面可能改变标签顺序。提交前会重读两页的链位置、键布局和原页长度，发现代理位置变化需重新 capture。源链已变化时需放弃旧链接，重新建立。
+
+原页一次提交全部变化帧的控制点，包含弯曲方向。检查 committed、peak_error 和 outside，它会检查未写帧的关节和控制点。没有变化时返回 unchanged。partial 或 unverified 表示需要核查原页和撤销记录，不能自动重试。蒙皮验证另用 AdvancedRetarget.verify_skin。结束调用 ik.proxy_forget(token) 只释放链接，保留两页。若新页构建中断，先用 proxy_status 检查 building，再解除链接。
 
 ## 预览和录制
 
@@ -129,6 +164,29 @@ Cascadeur 2026.2.3，1120 × 760 可见窗口，UE 5.8.4。以下为分开运行
 | 压力复测 | 发生过 7.69 fps 的低速录制。加入时隙检查后，另一次 23.92 fps 录制识别出 40 个漏采时隙，还有一次超时。异常录制都已丢弃 |
 
 这些数据没有证明任意负载下的实时逐帧独立写入、物理鼠标延迟或最终显示器帧率。测试脚本见[临时人物探针](tests/live_interactive.py)。
+
+## 轻量链与完整人物实测
+
+Windows，Cascadeur 2026.2.3，临时 Quinn 左臂。轻量页只显示控制点，完整场景含 341 个对象。速度受主线程和负载影响。以下两次真人拖动的距离、速度不同，无法当作严格的加速比。
+
+| 真人输入 | Qt 事件 / 独立写入 | 输入到读回平均 / P95 | 松开到下一次换帧回调 |
+|---|---|---|---|
+| 完整人物 | 28 / 18 | 96.57 / 124.69 ms | 12.54 ms |
+| 轻量页含 12 个标记 | 104 / 56 | 20.07 / 32.43 ms | 16.31 ms |
+
+两次松开时均无需再写一次。真人操作未收到有效深度变化，Windows 消息未能可靠配对。以上只覆盖应用内部。完整鼠标到屏幕的延迟仍需外部同步测量。
+
+| Qt 自动化工作负载 | 结果 |
+|---|---|
+| 完整人物三维拖动 | 52 个事件，5 次滚轮，50 次写入，最大末端误差 0.000281 cm |
+| 轻量页 31 帧独立写入 | 31 次事务，1.027 秒，最长 16.97 ms。撤销只还原最后一帧，重做恢复 |
+| 轻量页 90 帧独立写入 | 90 次事务，3.019 秒，最长 11.04 ms，71 帧晚于计划，末端误差小于 0.000004 cm |
+| 轻量页 12 秒 XYZ | 927 个事件，357 次写入，362 次读回，361 次换帧通知，29.96 fps。输入至读回平均 15.04 ms，至换帧回调平均 30.42 ms，最长换帧间隔 48.56 ms |
+| 轻量页 12 秒斜向轴 | 919 个事件，353 次写入，357 次换帧通知，29.62 fps。输入至读回平均 15.30 ms，最长换帧间隔 159.49 ms |
+| 宿主周期性停顿期间 | 7、8 秒两轮仅 10.63、10.13 fps。空闲 Qt 计时也出现约 650 ms 间隔，停顿来源未确定 |
+| 31 帧合并回写完整人物 | 链控制点峰值误差 0.000939 cm。89 根骨骼、43,642 个顶点，1,352,902 个蒙皮采样通过，最大误差 0.000051 cm，键布局和区间外两帧通过 |
+
+轻量页能缩短独立事务，原页最终回写只有一次撤销。全角色直接编辑时，即使只取得数据编辑器也测到约 47–49 ms。高负载和逐帧显示都没有稳定 30 fps 保证。
 
 ## 可见窗口复测
 

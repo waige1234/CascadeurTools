@@ -55,6 +55,7 @@ def _finish(run,state):
         r['swap_notifications'] = len(run['swaps'])
         r['swapped'] = r['swap_notifications']
         r['input_readback_ms'] = F._stats(run['input_ms'])
+        r['input_swap_ms'] = F._stats(run['swap_ms'])
         r['edit_ms'] = r.pop('seek_ms')
         r['readbacks'] = r.pop('seeks')
     if 'take' in run:
@@ -77,6 +78,29 @@ def _slot(origin,now,fps,current):
     return max(current,int((now-origin)*fps))
 
 
+def _travel(run,pos,shift):
+    """Accumulate motion without jumping between planar and depth modes."""
+    old = run.get('cursor',pos)
+    dx,dy = pos[0]-old[0],pos[1]-old[1]
+    run['cursor'] = pos
+    x,y = run.get('plane_pos',pos)
+    if shift and run['depth_step']:
+        run['depth'] -= run['scale']*dy
+        run['report']['shift_events'] += 1
+    else:
+        y += dy
+    run['plane_pos'] = (x+dx,y)
+    run['report']['depth'] = run['depth']
+    return run['plane_pos']
+
+
+def _receive(run,event):
+    from PySide6.QtCore import Qt
+    now = _now()
+    pos = _travel(run,event.position().toTuple(),bool(event.modifiers() & Qt.ShiftModifier))
+    return pos,now,run['depth']
+
+
 def _controls(run):
     from PySide6.QtCore import QObject,QEvent,Qt
     class Scrub(QObject):
@@ -88,7 +112,10 @@ def _controls(run):
                 run['cancel'] = True
                 return False
             if kind==QEvent.Type.MouseButtonPress and event.button()==Qt.MouseButton.LeftButton:
-                if event.modifiers()!=Qt.KeyboardModifier.AltModifier:
+                if event.modifiers()!=Qt.KeyboardModifier.AltModifier and not (
+                        run.get('plain_proxy') and event.modifiers()==Qt.NoModifier
+                        and 60<event.position().x()<window.width()*.65
+                        and 160<event.position().y()<window.height()*.7):
                     return False
                 if 'drag' in run:
                     if run['held'] or 'released' in run:
@@ -97,6 +124,13 @@ def _controls(run):
                 if 'take' in run and 'released' in run:
                     return False
                 run['held'] = True
+            elif kind==QEvent.Type.Wheel and run['held'] and run.get('depth_step'):
+                steps = event.angleDelta().y()/120.
+                if not steps:
+                    return True
+                run['depth'] += steps*run['depth_step']
+                run['report']['wheel_events'] += 1
+                run['report']['depth'] = run['depth']
             elif not run['held'] or kind not in (QEvent.Type.MouseMove,QEvent.Type.MouseButtonRelease):
                 return False
             if kind==QEvent.Type.MouseButtonRelease:
@@ -109,7 +143,7 @@ def _controls(run):
             if 'drag' in run:
                 if run['requested'] is not None:
                     r['merged'] += 1
-                run['requested'] = event.position().toTuple(),_now()
+                run['requested'] = _receive(run,event)
                 return True
             width = max(1,window.width())
             run['fraction'] = max(0.,min(1.,event.position().x()/width))
@@ -148,6 +182,8 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
         if run is L._active and r['swapped']<r['shown']:
             run['swaps'].append(_now())
             r['swapped'] = r['shown']
+            if 'drag' in run and run.get('event_time') is not None:
+                run['swap_ms'].append((_now()-run['event_time'])*1000)
             if 'drag' in run and 'release_readback_ms' in r:
                 r['release_swap_ms'] = (_now()-run['released'])*1000
             if 'release_seek_ms' in r and 'release_swap_ms' not in r:
@@ -403,18 +439,26 @@ def _plane(horizontal,vertical):
     return right,up
 
 
-def _point(origin,axes,scale,press,pos):
+def _point(origin,axes,scale,press,pos,depth=0.):
+    """Add signed wheel travel along right cross up, independent of cursor travel."""
     dx,dy = pos[0]-press[0],press[1]-pos[1]
-    return [v+scale*(dx*a+dy*b) for v,a,b in zip(origin,*axes)]
+    right,up = axes
+    normal = [right[i]*up[j]-right[j]*up[i] for i,j in ((1,2),(2,0),(0,1))]
+    return [v+scale*(dx*a+dy*b)+depth*n for v,a,b,n in zip(origin,right,up,normal)]
 
 
-def drag(points,*,horizontal=(1,0,0),vertical=(0,1,0),scale=.02,fps=30,timeout=60,apply=False):
+def drag(points,*,horizontal=(1,0,0),vertical=(0,1,0),scale=.02,fps=30,timeout=60,apply=False,depth_step=0.,plain_proxy=False):
     """Own one Alt+left gesture on the current keyed chain. Each accepted move edits one key."""
+    if type(plain_proxy)!=bool or type(depth_step) not in (int,float) or not 0<=depth_step<=100:
+        raise ValueError('Use 0 to disable depth or up to 100 scene units per wheel detent')
     if (apply is not True or _take is not None or type(scale) not in (int,float)
             or not 0<scale<=10):
         raise ValueError('Confirm writes, clear pending takes and use 0 < scale <= 10')
     axes = _plane(horizontal,vertical)
     F._guard()
+    if plain_proxy and (_proxy is None or _link_state()['proxy']!=_core.view_scene()
+                        or _proxy['state'] not in ('ready','captured')):
+        raise ValueError('Plain left drag is only for a linked proxy')
     ds = _core.domain_scene()
     f = ds.get_current_frame()
     if ds.data_viewer().get_animation_size()<2:
@@ -422,7 +466,10 @@ def drag(points,*,horizontal=(1,0,0),vertical=(0,1,0),scale=.02,fps=30,timeout=6
     from . import IK
     spec = dict(kind='chain',args=dict(points=points,target=[0,0,0],tolerance=.001))
     specs = L._prepare(spec,f)
-    tip = str(IK._Pose(f).path(specs[0]['args']['points'])[-1])
+    chain = IK._Pose(f).path(specs[0]['args']['points'])
+    if plain_proxy and (list(map(str,chain))!=_proxy['node_ids'] or not _proxy['first']<=f<=_proxy['last']):
+        raise ValueError('Use the linked proxy chain and frame range')
+    tip = str(chain[-1])
     origin = Pose.get_transform(tip,frame=f)['position']
     specs[0]['args']['target'] = origin
     plans = L._plans(specs,f)
@@ -433,9 +480,10 @@ def drag(points,*,horizontal=(1,0,0),vertical=(0,1,0),scale=.02,fps=30,timeout=6
     start(max(0,f-1),max(1,f),scrub=True,fps=fps,timeout=timeout)
     run = L._active
     run.update(drag=specs,tick=_drag_tick,tip=tip,anchor=origin,scale=scale,axes=axes,
+               plain_proxy=plain_proxy,depth_step=depth_step,depth=0.,swap_ms=[],
                input_ms=[],watch=watch,seen=sig,layout=layout,next_due=0.)
     run['report'].update(mode='drag',first=f,last_frame=f,requested=None,merged=0,
-                         held_writes=0,peak_error=0.,anchor=origin)
+                         held_writes=0,peak_error=0.,anchor=origin,wheel_events=0,shift_events=0,depth=0.)
     return status()
 
 
@@ -468,14 +516,16 @@ def _drag_tick(run):
                 or (busy and not (busy=='dragging' and run['held']))
                 or L._signature(ds,run['watch'],f)!=run['seen'] or L._layout(ds)!=run['layout']):
             return _finish(run,'context_changed')
-        pos,received = run['requested']
+        pos,received,depth = run['requested']
         run['requested'] = None
-        goal = _point(run['anchor'],run['axes'],run['scale'],run['press'],pos)
+        goal = _point(run['anchor'],run['axes'],run['scale'],run['press'],pos,depth)
         run['drag'][0]['args']['target'] = goal
         plans = L._plans(run['drag'],f)
         if (L._watch(plans,run['drag'])!=run['watch'] or run.get('cancel')
                 or _now()>=run['deadline']):
             return _finish(run,'interrupted')
+        # Correct small native solver drift before leaving this one transaction.
+        plans[0]['passes'] = 3
         result = L._run(ds,plans,True,False)
         if run is not L._active:
             return
@@ -483,7 +533,9 @@ def _drag_tick(run):
         r['held_writes'] += int(result['applied'] and run['held'])
         actual = Pose.get_transform(run['tip'],frame=f)['position']
         error = math.dist(goal,actual)
-        r.update(goal=goal,actual=actual,peak_error=max(r['peak_error'],error))
+        r.update(goal=goal,actual=actual,peak_error=max(r['peak_error'],error),
+                 residual=result['results'][0].get('observed'),
+                 passes=result['results'][0].get('passes'))
         if not result['within_tolerance'] or not error<=.001:
             return _finish(run,'partial')
         run['seen'] = L._signature(ds,run['watch'],f)
@@ -491,8 +543,10 @@ def _drag_tick(run):
         run['stamps'].append(end)
         run['cost'].append((end-now)*1000)
         run['input_ms'].append((end-received)*1000)
+        run['event_time'] = received
         r['misses'] += int(end-received>1/r['fps'])
-        run['next_due'] = now+1/r['fps']
+        # Correct timer rounding while limiting catch-up after an idle gap.
+        run['next_due'] = max(now-.003,run['next_due'])+1/r['fps']
         r.update(state='dragging',shown=r['shown']+1)
         if 'released' in run and run['requested'] is None:
             r['release_readback_ms'] = (end-run['released'])*1000
@@ -504,3 +558,197 @@ def _drag_tick(run):
     finally:
         if run is L._active:
             run['running'] = False
+
+
+_proxy = globals().get('_proxy')
+
+
+def _link_state():
+    if _proxy is None:
+        raise ValueError('No linked chain')
+    tabs = list(_core.app().get_scene_manager().scenes())
+    for key in ('source','proxy'):
+        if _proxy[key] not in tabs or _proxy[key].get_path_name()!=_proxy[key+'_path']:
+            raise ValueError('A linked page was closed or saved under a different name')
+    return _proxy
+
+
+def proxy_status():
+    """Identify a temporary lightweight chain and its original tab without activating either."""
+    if _proxy is None:
+        return None
+    link = _proxy
+    tabs = list(_core.app().get_scene_manager().scenes())
+    result = dict(token=link['token'],state=link['state'],points=list(link['points']),
+                  first=link['first'],last=link['last'])
+    for k in ('source','proxy'):
+        result[k] = tabs.index(link[k]) if link[k] in tabs else None
+    return result
+
+
+def proxy_create(points,first,last,*,landmarks=(),confirm=False):
+    """Copy keyed controller positions to a new lightweight scene for independent edits."""
+    global _proxy
+    if (confirm is not True or _proxy is not None or _take is not None
+            or not isinstance(landmarks,(list,tuple)) or len(landmarks)>40):
+        raise ValueError('Confirm a new chain tab, finish pending work and use up to 40 landmarks')
+    _length(first,last,1,30)
+    F._guard()
+    from . import IK, Skeleton, Keyframe
+    from samples import model_cube
+    from rig_gen.add_support_info import create_rig_info
+    source = _core.view_scene()
+    ds = _core.domain_scene()
+    Pose._frame(last,ds)
+    ctx = IK._Pose(first)
+    ids = ctx.path(points)
+    if len(ids)>32 or last>=3600:
+        raise ValueError('Use up to 32 points and frames 0..3599')
+    layers = ctx._validate_tracks(ids,False)
+    frames = range(first,last+1)
+    layout = L._layout(ds)
+    if any(not set(frames)<=layout[str(i)] for i in layers):
+        raise ValueError('Bake all source keys first')
+    refs = [str(o) for o in ids]
+    path = _positions(refs,frames)
+    markers = [Pose.get_transform(Skeleton.resolve(x,ds),frame=first)['position'] for x in landmarks]
+    names = ['CT_IK_'+str(i) for i in range(len(ids))]
+    token = uuid.uuid4().hex
+    tabs = list(_core.app().get_scene_manager().scenes())
+    Scene.new()
+    view = _core.view_scene()
+    if view in tabs or Scene.current()['object_count']:
+        raise RuntimeError('Expected an empty new proxy tab')
+    link = _proxy = dict(token=token,source=source,source_path=source.get_path_name(),
+                         proxy=view,proxy_path=view.get_path_name(),state='building',
+                         first=first,last=last,refs=refs,points=names,path=path,
+                         layout=layout,source_size=ds.data_viewer().get_animation_size())
+    target = _core.domain_scene()
+    objects = []
+    for i,pos in enumerate(path[0]+markers):
+        if _core.view_scene()!=view:
+            raise ValueError('Proxy tab changed')
+        name = names[i] if i<len(names) else 'CT_landmark_'+str(i)
+        obj = model_cube.create_and_add_cube(target,global_position=Pose._vector(pos),
+                                            name=name,box_view_size=3. if i<len(names) else 1.5)
+        objects.append(obj)
+    nodes = objects[:len(ids)]
+    def build(model,update,su):
+        rig = create_rig_info(model,update.root().create_object('CT chain').object_id(),'{}','')
+        be = model.behaviour_editor()
+        be.set_behaviour_model_objects_to_range(rig,'rig_objects',nodes)
+        for a,b in zip(nodes,nodes[1:]):
+            edge = be.add_behaviour(b,'EdgeView')
+            be.set_behaviour_model_object(edge,'first_object',a)
+            be.set_behaviour_model_object(edge,'second_object',b)
+        su.generate_update()
+        su.run_update(set(),0)
+    _core.edit('Link proxy controls',build,target)
+    tracks = [row['layer_id'] for row in Keyframe.list_keys()]
+    Timeline.extend(last,tracks)
+    Keyframe.bake(first,last,layer_ids=tracks)
+    channels = [Pose._data_id(target,o,'Transform','global_position') for o in nodes]
+    def populate(model,update,su):
+        editor = model.data_editor()
+        for f,row in zip(frames,path):
+            for data,v in zip(channels,row):
+                Pose._write_value(target,editor,data,f,Pose._vector(v))
+            su.run_update(set(channels),f)
+    _core.edit('Initialize proxy keys',populate,target)
+    target.set_current_frame(first)
+    link['node_ids'] = [str(o) for o in nodes]
+    link['proxy_layout'] = L._layout(target)
+    if _positions(link['node_ids'],frames)!=path:
+        raise RuntimeError('Proxy did not reproduce source positions')
+    link['state'] = 'ready'
+    return proxy_status()
+
+
+def _positions(ids,frames,scene=None):
+    from . import Sampling
+    data = Sampling.capture(ids,frames=list(frames),channels=['position'],space='global',scene=scene)
+    return [list(row) for row in zip(*(data['tracks'][k]['values']['position'] for k in ids))]
+
+def _validate_chain(row,initial):
+    if len(row)!=len(initial) or len(row)<3 or not math.dist(row[0],initial[0])<=.001:
+        raise ValueError('Expected an unchanged chain root')
+    for i in range(1,len(row)):
+        diff = math.dist(row[i-1],row[i])-math.dist(initial[i-1],initial[i])
+        if not abs(diff)<=.001:
+            raise ValueError('Proxy link length changed')
+
+
+def proxy_capture(token):
+    """Freeze changed proxy keys in memory. Does not switch tabs or write to the character."""
+    F._guard()
+    link = _link_state()
+    if (link['token']!=token or link['state'] not in ('ready','captured') or
+            _core.view_scene()!=link['proxy'] or L._layout(_core.domain_scene())!=link['proxy_layout']):
+        raise ValueError('Expected the same keyed proxy tab')
+    frames = range(link['first'],link['last']+1)
+    rows = _positions(link['node_ids'],frames)
+    changed = {}
+    for f,row,base in zip(frames,rows,link['path']):
+        if row!=base:
+            _validate_chain(row,base)
+            changed[f] = row
+    link.update(state='captured',changed=changed)
+    return dict(frames=sorted(changed),source=proxy_status()['source'])
+
+
+def proxy_commit(token,*,apply=False):
+    """Preflight captured chain positions or submit them together on the unchanged source."""
+    F._guard()
+    link = _link_state()
+    ds = _core.domain_scene()
+    if (type(apply)!=bool or token!=link['token'] or link['state']!='captured'
+            or _core.view_scene()!=link['source'] or L._layout(ds)!=link['layout']
+            or ds.data_viewer().get_animation_size()!=link['source_size']):
+        raise ValueError('Expected the original keyed source and a captured proxy')
+    refs = link['refs']
+    frames = range(link['first'],link['last']+1)
+    if _positions(refs,frames)!=link['path']:
+        raise ValueError('Source points changed since capture')
+    plans = []
+    changed = link['changed']
+    proxy = _core.domain_scene(link['proxy'])
+    if (L._layout(proxy)!=link['proxy_layout'] or
+            _positions(link['node_ids'],frames,proxy)!=[changed.get(f,base) for f,base in zip(frames,link['path'])]):
+        raise ValueError('Proxy keys changed, capture again')
+    for f,row in changed.items():
+        args = dict(points=refs,target=row[-1],tolerance=.001)
+        plan = L._plans(L._prepare(dict(kind='chain',args=args),f),f)[0]
+        ctx = plan['ctx']
+        ids = ctx.path(refs)
+        # Transfer the full solution, including the bend direction.
+        plan['drivers'] = {o:L.g.vector(v) for o,v in zip(ids,row)}
+        if not plan['matched'](plan['metrics'](plan['drivers'])):
+            raise ValueError('Proxy no longer matches the original chain dimensions')
+        plan['passes'] = 3
+        F._check([plan],ds)
+        plans.append(plan)
+    if not apply or not plans:
+        return dict(state='preview' if plans else 'unchanged',frames=sorted(changed),applied=False)
+    before = LiveIK._outside(ds,min(changed),max(changed),changed)
+    link['state'] = 'writing'
+    try:
+        result = L._run(ds,plans,True,False)
+    finally:
+        link['state'] = 'unverified'
+    actual = _positions(refs,frames)
+    peak = max(math.dist(x,y) for f,base,values in zip(frames,link['path'],actual)
+               for x,y in zip(changed.get(f,base),values))
+    outside = LiveIK._verify_outside(before) if before else None
+    ok = result['within_tolerance'] and peak<=.001 and (not outside or outside['ok'])
+    link['state'] = 'committed' if ok else 'partial'
+    return dict(state=link['state'],frames=sorted(changed),applied=result['applied'],
+                peak_error=peak,outside=outside)
+
+
+def proxy_forget(token):
+    """Release only the in-memory link. Never discard or close a page."""
+    global _proxy
+    if _proxy is None or _proxy['token']!=token or L._active is not None:
+        raise ValueError('Expected an idle linked session')
+    _proxy = None
+    return dict(released=True)

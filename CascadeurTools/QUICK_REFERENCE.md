@@ -556,9 +556,14 @@
 
 - `InteractiveIK.commit(token, first, *, interpolate=False, apply=False)` — Re-solve a finished take on existing destination keys. Preview unless explicitly applied.
 - `InteractiveIK.discard(token)` — Release the recorded target samples without writing keys.
-- `InteractiveIK.drag(points, *, horizontal=(1, 0, 0), vertical=(0, 1, 0), scale=0.02, fps=30, timeout=60, apply=False)` — Own one Alt+left gesture on the current keyed chain. Each accepted move edits one key.
+- `InteractiveIK.drag(points, *, horizontal=(1, 0, 0), vertical=(0, 1, 0), scale=0.02, fps=30, timeout=60, apply=False, depth_step=0.0, plain_proxy=False)` — Own one Alt+left gesture on the current keyed chain. Each accepted move edits one key.
 - `InteractiveIK.level_channel(path, joints, first, last, *, cycles=1, fps=30)` — Prepare a single-use Windows UE level channel for an ordered display loop.
 - `InteractiveIK.pending()` — Return the in-memory take token, state and sample count, or None.
+- `InteractiveIK.proxy_capture(token)` — Freeze changed proxy keys in memory. Does not switch tabs or write to the character.
+- `InteractiveIK.proxy_commit(token, *, apply=False)` — Preflight captured chain positions or submit them together on the unchanged source.
+- `InteractiveIK.proxy_create(points, first, last, *, landmarks=(), confirm=False)` — Copy keyed controller positions to a new lightweight scene for independent edits.
+- `InteractiveIK.proxy_forget(token)` — Release only the in-memory link. Never discard or close a page.
+- `InteractiveIK.proxy_status()` — Identify a temporary lightweight chain and its original tab without activating either.
 - `InteractiveIK.record(points, first, last, *, fps=30, limit=900, timeout=120)` — Sample a continuous chain target along an existing tip path during one Alt+left drag.
 - `InteractiveIK.start(first, last, *, cycles=1, fps=30, scrub=False, timeout=120, channel=None, session=None, realtime=False)` — Display existing evaluated frames in order or scrub via Alt+left drag. No key writes.
 - `InteractiveIK.status()` — Inspect the shared timer and the number of seeks followed by a Qt swap notification.

@@ -156,3 +156,61 @@ class InteractiveTests(unittest.TestCase):
                 rig.color()
         render.return_value = [1234,45,2,17]
         self.assertEqual(rig.color()['color_crc'],17)
+
+    def test_spatial_drag(self):
+        axes = I._plane([1,0,0],[0,1,0])
+        run = dict(depth_step=.5,scale=.1,depth=0.,report=dict(shift_events=0))
+        press = I._travel(run,(50,80),False)
+        I._travel(run,(60,70),False)
+        I._travel(run,(70,40),True)
+        pos = I._travel(run,(72,42),False)
+        self.assertEqual(run['report']['shift_events'],1)
+        self.assertEqual(I._point([0,0,0],axes,.1,press,pos,run['depth']),[2.2,.8,3.])
+        self.assertEqual(I._point([0,0,0],I._plane([0,1,0],[0,0,1]),1,press,press,-1),[-1,0,0])
+        for invalid in (True,-1,math.nan,101):
+            with self.assertRaises(ValueError):
+                I.drag([],apply=True,depth_step=invalid)
+
+    def test_chain_guards(self):
+        base = [[0,0,0],[0,1,0],[0,2,0]]
+        I._validate_chain([[0,0,0],[1,0,0],[1,0,1]],base)
+        for row in [base[:2],[[1,0,0]]+base[1:],base[:2]+[[0,2,1]],base[:2]+[[0,math.inf,0]]]:
+            with self.assertRaises(ValueError):
+                I._validate_chain(row,base)
+        with self.assertRaises(ValueError):
+            I.proxy_create([],0,1)
+        with patch.object(I,'_proxy',dict(token='real')),patch.object(L,'_active',None):
+            with self.assertRaises(ValueError):
+                I.proxy_forget('stale')
+            self.assertTrue(I.proxy_forget('real')['released'])
+            self.assertIsNone(I.proxy_status())
+
+    def test_sparse_protection(self):
+        from unittest.mock import Mock
+        ds = Mock()
+        ds.data_viewer().get_animation_size.return_value = 6
+        ds.behaviour_viewer().get_behaviours.return_value = []
+        with patch.object(V.Sampling,'capture') as capture:
+            V._outside(ds,1,4,{1,4})
+            self.assertEqual(capture.call_args.kwargs['frames'],[0,2,3,5])
+            V._outside(ds,1,4)
+            self.assertEqual(capture.call_args.kwargs['frames'],[0,5])
+
+    def test_stale_proxy_is_not_applied(self):
+        from unittest.mock import Mock
+        ds,source,proxy = Mock(),Mock(),Mock()
+        ds.data_viewer().get_animation_size.return_value = 5
+        link = dict(token='id',state='captured',source=source,proxy=proxy,first=1,last=2,
+                    layout={},proxy_layout={},source_size=5,refs=['original'],node_ids=['copy'],
+                    path=['a','b'],changed={2:'c'})
+        with patch.object(I.F,'_guard'),patch.object(I,'_link_state',return_value=link), \
+                patch.object(_core,'domain_scene',return_value=ds),patch.object(_core,'view_scene',return_value=source), \
+                patch.object(L,'_layout',return_value={}),patch.object(L,'_run') as submit:
+            with patch.object(I,'_positions',return_value=['a','edited']):
+                with self.assertRaisesRegex(ValueError,'Source points'):
+                    I.proxy_commit('id',apply=True)
+            with patch.object(I,'_positions',side_effect=[link['path'],['a','d']]):
+                with self.assertRaisesRegex(ValueError,'Proxy keys'):
+                    I.proxy_commit('id',apply=True)
+            self.assertEqual(link['state'],'captured')
+            submit.assert_not_called()

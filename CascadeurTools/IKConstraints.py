@@ -166,7 +166,9 @@ def _write_plans(ds,editor,su,work):
 
 def _commit(ds,plans,insert_keys):
     """Preflight tracks and sample missing keys before the first native write."""
-    if _active and _active['report'].get('mode') in ('follow','drag') and _active.get('running'):
+    mode = _active['report'].get('mode') if _active else None
+    if (_active and _active.get('running') and
+            (mode in ('follow','drag') or (mode=='sequence' and not _active.get('link')))):
         dialog,physics=_host._ik_ui()
         busy = _busy()
         own_drag = (_active['report'].get('mode')=='drag' and _active.get('held')

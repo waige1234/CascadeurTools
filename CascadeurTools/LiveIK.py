@@ -80,8 +80,9 @@ def _finish_frame(run,f):
         r['state'] = 'advancing'
 
 
-def _outside(ds,first,last):
-    frames = [f for f in range(ds.data_viewer().get_animation_size()) if not first<=f<=last]
+def _outside(ds,first,last,changed=None):
+    edited = range(first,last+1) if changed is None else changed
+    frames = [f for f in range(ds.data_viewer().get_animation_size()) if f not in edited]
     if not frames:
         return []
     result = [Sampling.capture(frames=frames,channels=['position','rotation','scale'])]

@@ -54,7 +54,7 @@ def probe(*,record=False,confirm=False):
     return result
 
 
-def free_drag(*,confirm=False,depth=False):
+def free_drag(*,confirm=False,depth=False,spatial=False):
     """Trace a two-axis gesture in a disposable visible Quinn copy."""
     from PySide6.QtCore import Qt,QPoint,QTimer
     from PySide6.QtTest import QTest
@@ -64,7 +64,7 @@ def free_drag(*,confirm=False,depth=False):
             w.width()<980 or w.height()<600 or 'scrub_timer' in s):
         raise ValueError('Check visible Quinn window')
     result = InteractiveIK.drag(s['hand']['args']['points'],scale=.012,
-        vertical=(0,0,1) if depth else (0,1,0),timeout=30,apply=True)
+        vertical=(0,0,1) if depth else (0,1,0),timeout=60,apply=True,depth_step=.35 if spatial else 0)
     timer = QTimer(w)
     timer.setTimerType(Qt.PreciseTimer)
     s['scrub_timer'] = timer
@@ -83,6 +83,12 @@ def free_drag(*,confirm=False,depth=False):
                 QTest.mousePress(w,Qt.LeftButton,Qt.AltModifier,p,1)
             elif step<45:
                 QTest.mouseMove(w,p,1)
+                if spatial and step in (5,15,25,35,42):
+                    from PySide6.QtGui import QWheelEvent,QGuiApplication
+                    delta = QPoint(0,-120 if step in (15,35) else 120)
+                    event = QWheelEvent(p,w.mapToGlobal(p),QPoint(),delta,Qt.LeftButton,
+                                        Qt.AltModifier,Qt.NoScrollPhase,False)
+                    QGuiApplication.sendEvent(w,event)
             else:
                 held = False
                 QTest.mouseRelease(w,Qt.LeftButton,Qt.AltModifier,p,1)
@@ -100,3 +106,67 @@ def free_drag(*,confirm=False,depth=False):
     timer.timeout.connect(tick)
     timer.start(24)
     return result
+
+
+def proxy_drag(token,*,confirm=False,seconds=7,oblique=False):
+    """Drive a sustained Qt XYZ gesture on a disposable Quinn proxy only."""
+    from time import perf_counter
+    from PySide6.QtCore import Qt,QPoint,QTimer,QEvent
+    from PySide6.QtGui import QGuiApplication,QMouseEvent,QWheelEvent
+    from .. import _core
+    s,w = h._state,_host._window()
+    info = InteractiveIK.proxy_status()
+    link = InteractiveIK._link_state()
+    if (confirm is not True or not s or s['kind']!='ue5' or link['source']!=s['test']
+            or token!=info['token'] or _core.view_scene()!=link['proxy']
+            or not w.isExposed() or w.width()<980 or w.height()<600
+            or 'scrub_timer' in s or not 2<=seconds<=30):
+        raise ValueError('Confirm the visible Quinn proxy')
+    axes = dict(horizontal=(1,1,0),vertical=(-1,1,2)) if oblique else {}
+    s.pop('probe_error',None)
+    report = InteractiveIK.drag(info['points'],scale=.01,depth_step=.35,
+                                plain_proxy=True,timeout=seconds+10,apply=True,**axes)
+    timer = QTimer(w)
+    timer.setTimerType(Qt.PreciseTimer)
+    s['scrub_timer'] = timer
+    start = None
+    wheels = iter((.25,.55,.80,2))
+    due = next(wheels)
+    def tick():
+        nonlocal start,due
+        done = True
+        try:
+            if (not w.isExposed() or _core.view_scene()!=link['proxy']
+                    or not InteractiveIK.status()['active'] or InteractiveIK._proxy is not link):
+                return
+            t = perf_counter()
+            press = start is None
+            if press:
+                start = t
+            u = min(1.,(t-start)/seconds)
+            p = QPoint(500+round(76*math.sin(15*u)),360-round(63*math.sin(21*u)))
+            kind = (QEvent.MouseButtonPress if press else
+                    QEvent.MouseButtonRelease if u==1. else QEvent.MouseMove)
+            mod = Qt.ShiftModifier if .31<u<.47 else Qt.NoModifier
+            event = QMouseEvent(kind,p,w.mapToGlobal(p),
+                    Qt.NoButton if kind==QEvent.MouseMove else Qt.LeftButton,
+                    Qt.NoButton if u==1. else Qt.LeftButton,mod)
+            QGuiApplication.sendEvent(w,event)
+            if u>=due and u<1.:
+                delta = QPoint(0,-120 if due==.55 else 120)
+                due = next(wheels)
+                QGuiApplication.sendEvent(w,QWheelEvent(p,w.mapToGlobal(p),QPoint(),delta,
+                    Qt.LeftButton,mod,Qt.NoScrollPhase,False))
+            done = u==1.
+        except Exception as exc:
+            s['probe_error'] = str(exc)
+        finally:
+            if done:
+                timer.stop()
+                timer.deleteLater()
+                s.pop('scrub_timer',None)
+                if ('probe_error' in s or _core.view_scene()!=link['proxy']) and InteractiveIK.status().get('mode')=='drag':
+                    InteractiveIK.stop()
+    timer.timeout.connect(tick)
+    timer.start(13)
+    return report
