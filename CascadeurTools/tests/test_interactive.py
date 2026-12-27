@@ -343,3 +343,68 @@ class InteractiveTests(unittest.TestCase):
                 self.assertEqual(I._save_window(300,248)['state'],'risk')
                 self.assertEqual(I._save_window(240,10)['state'],'unknown')
                 self.assertEqual(I._save_window(30,10)['state'],'unknown')
+
+    def test_dense_and_sparse_point_layout(self):
+        from unittest.mock import Mock
+        class Keys(tuple):
+            def size(self): return len(self)
+            def first(self): return self[0]
+            def last(self): return self[-1]
+            def __iter__(self):
+                if len(self)>100:
+                    raise AssertionError('Avoid materializing the dense track')
+                return super().__iter__()
+        layers = {'a':Keys(range(900)), 'b':Keys([0,2,9]),'c':Keys()}
+        ds = Mock()
+        viewer = ds.layers_viewer()
+        viewer.all_layer_ids.return_value = list(layers)
+        viewer.layer.side_effect = lambda k: Mock(key_frame_indices=lambda:layers[k])
+        sig = I._point_layout(ds)
+        self.assertEqual(sig,{'a':(0,899),'b':frozenset([0,2,9]),'c':frozenset()})
+        run = dict(control='hand',point_layout=sig)
+        self.assertTrue(I._same_layout(run,ds))
+        layers['b'] = Keys([0,3,9])
+        self.assertFalse(I._same_layout(run,ds))
+        layers['b'] = Keys([0,2,9])
+        layers['a'] = Keys(range(1,901))
+        self.assertFalse(I._same_layout(run,ds))
+
+    def test_quiet_outliner_ownership(self):
+        from unittest.mock import Mock
+        from types import SimpleNamespace
+        import sys
+        field,model = Mock(),Mock()
+        model.rowCount.return_value = 0
+        lease = field,model,'CT_owned'
+        for value in ('CT_owned','another',''):
+            state = {'text':value}
+            field.property.side_effect = state.get
+            field.setProperty.side_effect = state.__setitem__
+            report = {}
+            with patch.dict(sys.modules,{'shiboken6':SimpleNamespace(isValid=lambda item:True)}):
+                self.assertEqual(I._filter_matches(lease),value=='CT_owned')
+                if value=='another':
+                    with self.assertRaises(RuntimeError):
+                        I._restore_outliner(lease,report)
+                    self.assertFalse(report['outliner_restored'])
+                    self.assertEqual(state['text'],'another')
+                else:
+                    I._restore_outliner(lease,report)
+                    self.assertTrue(report['outliner_restored'])
+                    self.assertEqual(state['text'],'')
+        with self.assertRaises(ValueError):
+            I.native_point('hand',quiet_outliner=1)
+
+    def test_paced_point_does_not_overwrite_unconfirmed_frame(self):
+        run = dict(control='hand', running=False, ds=None, report=dict(fps=30,shown=1,swapped=0),
+                   swap_wait=.05, stamps=[10.], deadline=20.)
+        with patch.object(L,'_active',run), patch.object(I,'_return_tick'), \
+                patch.object(I,'_finish') as finish, patch.object(I,'_joint_busy') as busy:
+            with patch.object(I,'_heartbeat',return_value=(10.09,0.)):
+                I._joint_tick(run)
+            finish.assert_not_called()
+            busy.assert_not_called()
+            with patch.object(I,'_heartbeat',return_value=(10.51,0.)):
+                I._joint_tick(run)
+            finish.assert_called_once_with(run,'unconfirmed_display')
+            busy.assert_not_called()

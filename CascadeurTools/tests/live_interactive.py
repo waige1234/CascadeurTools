@@ -159,19 +159,21 @@ def rig_drag(*,confirm=False,seconds=12):
     return report
 
 
-def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,autosave_period=None):
+def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,autosave_period=None,
+               quiet_outliner=False):
     """Run an oblique three-axis gesture on an already selected, test-owned Quinn hand."""
     from .. import Scene
     h.guard()
     s,w = h._state,_host._window()
     if (confirm is not True or s['kind']!='ue5' or not w.isExposed() or w.width()<980
-            or w.height()<600 or 'scrub_timer' in s or 'native_timer' in s or not 2<=seconds<=30
+            or w.height()<600 or 'scrub_timer' in s or 'native_timer' in s or not 2<=seconds<=120
             or type(interval)!=int or not 2<=interval<=32 or not .001<=scale<=.15 or type(circular)!=bool
             or [row['id'] for row in Scene.selection()]!=[s['tip']]):
         raise ValueError('Prepare a selected hand on the visible Quinn test page')
     s.pop('probe_error',None)
     report = InteractiveIK.native_point(s['tip'],horizontal=(1,1,0),vertical=(-1,1,2),
-                scale=scale,depth_step=.35,timeout=seconds+15,autosave_period=autosave_period,apply=True)
+                scale=scale,depth_step=.35,timeout=seconds+15,autosave_period=autosave_period,
+                quiet_outliner=quiet_outliner,apply=True)
     _gesture(s,w,s['test'],seconds,None,interval,circular)
     return report
 

@@ -251,11 +251,15 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
             run['take']['state'] = 'interrupted'
         if run['peer']:
             run['peer'].close()
-        if 'filter' in run:
-            app.removeEventFilter(run['filter'])
-            run['filter'].deleteLater()
-        if run.get('connected'):
-            window.frameSwapped.disconnect(swapped)
+        try:
+            if 'filter' in run:
+                app.removeEventFilter(run['filter'])
+                run['filter'].deleteLater()
+            if run.get('connected'):
+                window.frameSwapped.disconnect(swapped)
+        finally:
+            if run.get('outliner'):
+                _restore_outliner(run['outliner'],r)
     run['dispose'] = dispose
     try:
         window.frameSwapped.connect(swapped,Qt.ConnectionType.QueuedConnection)
@@ -959,6 +963,26 @@ def _expected_input(run,f):
     return _joint_sig(_joint_input(run['ds'],run['refs'],f))
 
 
+def _point_layout(ds):
+    """Compact exact signature for a contiguous run. Never keep native indices over an edit."""
+    viewer = ds.layers_viewer()
+    result = {}
+    for layer in viewer.all_layer_ids():
+        keys = viewer.layer(layer).key_frame_indices()
+        count = keys.size()
+        if count and keys.last()-keys.first()+1==count:
+            result[str(layer)] = (keys.first(),keys.last())
+        else:
+            result[str(layer)] = frozenset(keys)
+    return result
+
+
+def _same_layout(run,ds):
+    if 'control' in run:
+        return _point_layout(ds)==run['point_layout']
+    return L._layout(ds)==run['layout']
+
+
 def _joint_tick(run):
     if run is not L._active or run['running']:
         return
@@ -972,10 +996,16 @@ def _joint_tick(run):
             return _finish(run,'interrupted')
         if 'released_done' in run:
             if (_core.view_scene()!=run['view'] or run['view'].get_path_name()!=run['path']
-                    or ds.get_current_frame()!=run['frame'] or L._layout(ds)!=run['layout']):
+                    or ds.get_current_frame()!=run['frame'] or not _same_layout(run,ds)):
                 return _finish(run,'context_changed')
             if r['swapped']==r['shown']:
                 return _finish(run,'completed')
+            if now-run['stamps'][-1]>.5:
+                return _finish(run,'unconfirmed_display')
+            return
+        if 'control' in run and run['swap_wait'] and r['swapped']<r['shown']:
+            # A busy host can delay a queued swap past a frame and a half.
+            # Never overwrite an unacknowledged pose in display-paced mode.
             if now-run['stamps'][-1]>.5:
                 return _finish(run,'unconfirmed_display')
             return
@@ -993,12 +1023,13 @@ def _joint_tick(run):
         if (not run['window'].isExposed() or _core.domain_scene()!=ds or run['view']!=_core.view_scene()
                 or run['view'].get_path_name()!=run['path'] or ds.get_current_frame()!=run['frame']
                 or ds.data_viewer().get_animation_size()!=run['size'] or Workflow.active()
-                or LiveLinkPlayback.status()['active'] or L._layout(ds)!=run['layout']
+                or LiveLinkPlayback.status()['active'] or not _same_layout(run,ds)
                 or (busy and not (busy=='dragging' and run['held']))):
             return _finish(run,'context_changed')
         if 'control' in run:
             # Schedule a render before the synchronous command occupies the GUI.
             # Qt can then deliver the pending update as soon as we return.
+            run['window'].update()
             run['window'].requestUpdate()
         f = r['first']
         if drag:
@@ -1292,7 +1323,10 @@ def _point_context(run):
     from shiboken6 import isValid
     switch,physics,unit,domain,manager,vp,trajectory,player = run['items']
     bounds = run['view'].animation_boundary()
-    if (bounds.first_frame>run['first'] or bounds.last_frame<run['last']
+    if run.get('outliner') and not _filter_matches(run['outliner']):
+        raise ValueError('Temporary Outliner filter changed')
+    if (max(bounds.first_frame,bounds.first_visible_frame)>run['first']
+            or min(bounds.last_frame,bounds.last_visible_frame)<run['last']
             or len(Timeline.selection()['frames'])>1 or Animation.additive_layers()['count']
             or not all(map(isValid,run['items']))
             or vp.property('isTracking') is not False or vp.property('isAlignCameraLocked') is not False
@@ -1343,7 +1377,7 @@ def _point_edit(run,f,goal):
     error = math.dist(actual[1:],goal)
     run['expected'][f] = actual
     r.update(goal=goal,actual=list(actual[1:]),before=list(current),peak_error=max(r['peak_error'],error))
-    return error<=.001 and ds.get_current_frame()==f and L._layout(ds)==run['layout']
+    return error<=.001 and ds.get_current_frame()==f and _same_layout(run,ds)
 
 
 def _point_items():
@@ -1382,6 +1416,38 @@ def _prepare_ui():
     return round(1000*(_now()-started),3)
 
 
+def _outliner_filter():
+    """Identify the current scene's name field, without touching other tabs or floating docks."""
+    fields = [item for item in _host._items(_host._window().contentItem())
+              if item.isVisible() and item.metaObject().className().startswith('OutlinerFilterPanel_')]
+    if (len(fields)!=3 or not fields[0].x()<fields[1].x()<fields[2].x()
+            or any(f.parentItem()!=fields[0].parentItem() for f in fields[1:])
+            or any(f.property('text')!='' or f.hasActiveFocus() for f in fields)):
+        raise ValueError('Show the docked Outliner and clear its three filters before using quiet_outliner')
+    return fields[0],_host._eval('viewModel.currentSceneView.outlinerViewModel.proxyModel')
+
+
+def _filter_matches(lease):
+    from shiboken6 import isValid
+    field,model,token = lease
+    return (isValid(field) and isValid(model) and field.property('text')==token
+            and model.rowCount()==0)
+
+
+def _restore_outliner(lease,report):
+    from shiboken6 import isValid
+    field,model,token = lease
+    report['outliner_restored'] = False
+    if not isValid(field):
+        raise RuntimeError('Outliner field no longer available. Inspect the original tab')
+    current = field.property('text')
+    if current==token:
+        field.setProperty('text','')
+    if field.property('text')!='':
+        raise RuntimeError('Outliner filter changed. Inspect the original tab')
+    report['outliner_restored'] = True
+
+
 def _save_window(period,seconds):
     """Estimate a conflict only for a caller-confirmed interval and matching local log."""
     if period is None:
@@ -1417,13 +1483,13 @@ def _save_window(period,seconds):
 
 
 def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
-                 scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,apply=False):
+                 scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,quiet_outliner=False,apply=False):
     """Preview or move one selected rig point by native screen commands, restoring view and step per write."""
     from . import IK, Viewport
     drag = targets is None
     if autosave_period is not None and (type(autosave_period)!=int or not 30<=autosave_period<=86400):
         raise ValueError('Confirm the host autosave interval in seconds')
-    if (type(apply)!=bool or type(pace_display)!=bool or type(prepare_ui)!=bool
+    if (type(apply)!=bool or type(pace_display)!=bool or type(prepare_ui)!=bool or type(quiet_outliner)!=bool
             or _take is not None or _proxy is not None or not isinstance(control,str) or not control or type(scale) not in (int,float) or not 0<scale<=10
             or type(depth_step) not in (int,float) or not 0<=depth_step<=100
             or type(timeout) not in (int,float) or not 1<=timeout<=3600
@@ -1440,8 +1506,8 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
     _length(initial,final,1,fps)
     Pose._frame(final,ds)
     bounds = Timeline.info()
-    if first<bounds['first'] or last>bounds['last']:
-        raise ValueError('Set playback range to include all targets and wait for interpolation before starting')
+    if first<max(bounds['first'],bounds['visible_first']) or last>min(bounds['last'],bounds['visible_last']):
+        raise ValueError('Set playback and visible ranges to include all targets and wait for interpolation')
     view,options,items = Scene.viewports(),Viewport.controls(),_point_items()
     if (len(view)!=1 or view[0]['mode'] not in ('PointController','AutoPosing')
             or any(v['active'] for v in Scene.cameras())
@@ -1463,13 +1529,14 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
     distances = [math.dist(expected[f][1:],g) for f,g in zip(frames,goals)]
     if any(d>1000 for d in distances):
         raise ValueError('Unsupported translation distance')
-    opts = dict(control=uid,view=_core.view_scene(),first=first,last=last,camera=view[0],
+    opts = dict(control=uid,point_layout=_point_layout(ds),view=_core.view_scene(),first=first,last=last,camera=view[0],
                 arrow=items[2].property('value'),items=items,modes=_point_modes(items[3]),ds=ds)
     _point_context(opts)
+    lease = (*_outliner_filter(),'CT_'+uuid.uuid4().hex) if quiet_outliner else None
     window = _save_window(autosave_period,timeout if drag else len(goals)/fps)
     if not apply:
         return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0,
-                    save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
+                    quiet_outliner=quiet_outliner,save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
     if window and window['state']!='clear':
         raise ValueError('Unconfirmed or conflicting autosave window. Inspect preview before starting')
     outside = LiveIK._outside(ds,first,last)
@@ -1488,10 +1555,23 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
                swap_wait=1.5/fps if pace_display else 0.,late=[],native=[],outside=outside,
                layout=layout,next_due=0.,**opts)
     run['report'].update(mode='point_drag' if drag else 'point_sequence',first=first,last_frame=last,
-                         save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
+                         quiet_outliner=quiet_outliner,save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
                          stall_count=0,worst_stalls=[],pace_display=pace_display,peak_error=0.,held_writes=0,
                          anchor=anchor,small_moves=0,fine_writes=0,alignment_fallbacks=0,requested=None if drag else len(goals))
     if drag:
         run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
         run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
+    if lease:
+        field,model,token = lease
+        try:
+            if field.property('text')!='':
+                raise RuntimeError('Outliner changed during preparation')
+            run['outliner'] = lease
+            if not field.setProperty('text',token) or not _filter_matches(lease):
+                raise RuntimeError('Cannot isolate Outliner rows')
+            _point_context(run)
+        except Exception:
+            if run is L._active:
+                L._close('start_failed')
+            raise
     return status()

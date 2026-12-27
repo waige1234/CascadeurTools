@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+长时间单点编辑可在副本预检 quiet_outliner=True。要求停靠大纲、三栏无筛选、播放和可见区间都覆盖目标。临时按随机名称筛掉所有行，结束查 outliner_restored，勿覆盖其他筛选。窗口换帧、事件延迟、超期计数分别核对。902 帧完整 Quinn 新动作只给 Hand_L 逐帧打键，一轮 900 次通过。多轨长序列、负载变化与持续交互仍可能超时。禁止删用户键来复现。
+
 保留完整控制器和蒙皮、仅移动一个已选 Point 时，先读 InteractiveIK.md 的原生单点移动。在独立副本预检 InteractiveIK.native_point，默认不写，确认目标、键、驱动范围后才 apply=True。逐次临时调整相机和方向键步长。勿并发切页、播放或改设置。用 status 核对状态、transactions、commands、cadence_ok、misses、swapped、peak_error、outside 和 verify_skin。选填 autosave_period 需已知宿主间隔秒数。长拖动仍可能停顿，禁止盲重试。
 
 Bridge 常规查询保留导入缓存。仅在更新代码且无活动任务时执行 ct.reload_tools()。保留完整绑定和蒙皮时，先用 LiveIK.driven_layers 查询驱动轨道，新建副本只烘焙必要轨道。禁止删减已有动画键来提速。逐帧提交用 sequence 的 block_size=1，核对 transactions、late_frames、transaction_ms、outside 和最终整段误差。drag 完成后核对 outside，partial 表示可能已写入，禁止直接重试。LiveIK 显式控制链在完整绑定上未达稳定 30 fps。
