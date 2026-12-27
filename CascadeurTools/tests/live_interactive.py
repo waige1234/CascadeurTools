@@ -160,7 +160,7 @@ def rig_drag(*,confirm=False,seconds=12):
 
 
 def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,autosave_period=None,
-               quiet_outliner=False,timeline_window=0,pipeline=False):
+               quiet_outliner=False,timeline_window=0,pipeline=False,render_clock=False):
     """Run an oblique three-axis gesture on an already selected, test-owned Quinn hand."""
     from .. import Scene
     h.guard()
@@ -173,7 +173,8 @@ def point_drag(*,confirm=False,seconds=8,scale=.08,interval=4,circular=False,aut
     s.pop('probe_error',None)
     report = InteractiveIK.native_point(s['tip'],horizontal=(1,1,0),vertical=(-1,1,2),
                 scale=scale,depth_step=.35,timeout=seconds+15,autosave_period=autosave_period,
-                quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,apply=True)
+                quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,
+                render_clock=render_clock,apply=True)
     _gesture(s,w,s['test'],seconds,None,interval,circular,settle=1 if timeline_window else 0)
     return report
 

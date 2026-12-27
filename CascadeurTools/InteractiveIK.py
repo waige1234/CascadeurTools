@@ -117,6 +117,10 @@ def _finish(run,state):
         r['cadence_ok'] = _cadence(r,state)
         if 'control' in run:
             r['cadence_ok'] = r['cadence_ok'] and r['transactions']==r['shown']
+            if 'clock' in run and not _render_report(run,state):
+                r['cadence_ok'] = False
+                if state=='completed':
+                    state = 'unconfirmed_display'
     L._close(state)
 
 
@@ -229,7 +233,13 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
         run['peer'],run['sample'] = _connect(channel,session,first,last,cycles,fps,ds)
 
     def swapped():
+        if run is L._active and run.get('ready_at',0)>_now() and r.get('pipeline') and not r['shown']:
+            r['warmup_swaps'] += 1
+            window.update()
+            window.requestUpdate()
         if run is L._active and r['swapped']<r.get('synced',r['shown']):
+            if 'clock' in run and not run['clock'].capture(r['swapped']+1):
+                return
             if ('native' in run or 'transaction_samples' in run) and run['swaps']:
                 _stall(r,'swap_interval',run['swaps'][-1],_now())
             run['swaps'].append(_now())
@@ -244,8 +254,12 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
 
             # This slot runs on the GUI thread via QueuedConnection. Once the
             # display fence opens, avoid another full turn of the 1 ms timer.
-            if 'control' in run and 'drag' not in run and 'released_done' not in run:
+            if 'clock' in run and r['synced']<r['shown']:
+                _synced(run)
+            elif 'control' in run and 'drag' not in run and 'released_done' not in run:
                 _joint_tick(run)
+
+    run['check_swap'] = swapped
 
     def dispose():
         if 'take' in run and run['take']['state']=='recording':
@@ -256,6 +270,8 @@ def start(first,last,*,cycles=1,fps=30,scrub=False,timeout=120,channel=None,sess
             if 'filter' in run:
                 app.removeEventFilter(run['filter'])
                 run['filter'].deleteLater()
+            if 'clock' in run:
+                run['clock'].close()
             if run.get('sync_connection'):
                 window.disconnect(run['sync_connection'])
             if run.get('connected'):
@@ -1037,6 +1053,90 @@ def _follow_point(run,f):
         run['report']['range_changes'] += 1
 
 
+class _FrameClock:
+    """Time native Qt Quick signals without calling Python on the render thread."""
+    def __init__(self):
+        import ctypes as ct
+        import sys
+        from pathlib import Path
+        from PySide6.QtCore import qVersion
+        if sys.platform!='win32' or qVersion()!='6.5.3' or ct.sizeof(ct.c_void_p)!=8:
+            raise _core.CapabilityError('The optional frame clock requires Windows x64 and Qt 6.5.3')
+        path = Path(__file__).resolve().parent/'extras'/'CTFrameClock'/'CTFrameClock.dll'
+        if not path.is_file() or path.is_symlink():
+            raise _core.CapabilityError('Build the optional CTFrameClock from source before using render_clock')
+        lib = ct.CDLL(str(path))
+        ptr,tick = ct.c_void_p,ct.c_longlong
+        def bind(name,result,*args):
+            fn = getattr(lib,'ct_'+name)
+            fn.restype,fn.argtypes = result,args
+            return fn
+        if bind('version',ct.c_int)()!=0x060503:
+            raise ValueError('Mismatched Qt SDK')
+        self.start = bind('start',ptr,ptr)
+        self.stop = bind('stop',None,ptr)
+        self.mark = bind('mark',None,ptr,tick)
+        self.sync = bind('sync',tick,ptr)
+        self.read = bind('read',tick,ptr,tick,ct.POINTER(tick))
+        self.row = (tick*5)()
+        hz = tick()
+        ct.windll.kernel32.QueryPerformanceFrequency(ct.byref(hz))
+        self.hz = hz.value
+        def sample():
+            value = tick()
+            a = _now()
+            ct.windll.kernel32.QueryPerformanceCounter(ct.byref(value))
+            b = _now()
+            return b-a,(a+b)/2-value.value/self.hz
+        self.offset = min(sample() for _ in range(10))[1]
+        self.rows = []
+        self.handle = None
+
+    def attach(self,window):
+        from shiboken6 import getCppPointer
+        self.handle = self.start(getCppPointer(window)[0])
+        if not self.handle:
+            raise RuntimeError('Cannot attach Qt frame clock')
+
+    def capture(self,index):
+        if self.read(self.handle,index,self.row) not in (index,index+1):
+            return False
+        self.rows.append(tuple(t/self.hz+self.offset for t in self.row[:4]))
+        return True
+
+    def close(self):
+        if self.handle:
+            self.stop(self.handle)
+            self.handle = None
+
+
+def _render_report(run,state):
+    """Keep queued notification timing and Qt render-thread timing separate."""
+    rows = run['clock'].rows
+    report = run['report']
+    result = dict(samples=len(rows),cadence_ok=False)
+    report['render'] = result
+    if not rows or len(rows)!=len(run['swaps']) or len(rows)!=report['shown']:
+        return False
+    if any(not (written<=a<=b<=c<=d<=queued) for written,(a,b,c,d),queued
+           in zip(run['stamps'],rows,run['swaps'])):
+        return False
+    starts,syncs,ends,swaps = zip(*rows)
+    if any(x>=y for x,y in zip(swaps,swaps[1:])):
+        return False
+    def latency(first,last):
+        return F._stats([(y-x)*1000 for x,y in zip(first,last)])
+    result.update(swaps=_timing(swaps),wait_ms=latency(run['stamps'],starts),
+                  sync_ms=latency(starts,syncs),draw_ms=latency(syncs,ends),
+                  present_ms=latency(ends,swaps),queue_ms=latency(swaps,run['swaps']),
+                  long_swaps=sum(y-x>1.5/report['fps'] for x,y in zip(swaps,swaps[1:])))
+    if 'drag' in run:
+        result['input_swap_ms'] = latency(run['event_times'],swaps)
+    measured = dict(report,swaps=result['swaps'],long_swaps=result['long_swaps'])
+    result['cadence_ok'] = (_cadence(measured,state) and report['transactions']==report['shown'])
+    return True
+
+
 def _prepare_display(run):
     from PySide6.QtCore import Qt
     r = run['report']
@@ -1051,6 +1151,9 @@ def _synced(run):
         return
     r = run['report']
     if r['synced']!=r['swapped'] or r['synced']>=r['shown']:
+        return
+    clock = run.get('clock')
+    if clock and clock.sync(clock.handle)!=r['shown']:
         return
     r['synced'] += 1
     if 'released_done' not in run:
@@ -1068,7 +1171,16 @@ def _joint_tick(run):
             return _finish(run,'timeout')
         if run.get('cancel'):
             return _finish(run,'interrupted')
+        if 'clock' in run and r['swapped']<r['shown'] and now-run['stamps'][-1]>.012:
+            # Reconcile an out-of-order GUI delivery against the actual Qt frame ID.
+            before = r['swapped']
+            run['check_swap']()
+            if r['swapped']>before:
+                r['polled_swaps'] = r.get('polled_swaps',0)+1
         if 'released_done' in run:
+            if r.get('pipeline') and now-run['stamps'][-1]>.016 and now-run.get('refresh',0.)>.016:
+                run['window'].update()
+                run['refresh'] = now
             if (_core.view_scene()!=run['view'] or run['view'].get_path_name()!=run['path']
                     or ds.get_current_frame()!=run['frame'] or not _same_layout(run,ds)):
                 return _finish(run,'context_changed')
@@ -1077,8 +1189,16 @@ def _joint_tick(run):
             if now-run['stamps'][-1]>.5:
                 return _finish(run,'unconfirmed_display')
             return
-        if now<run.get('ready_at',0.):
+        if now<run.get('ready_at',0.) and not run.get('drag'):
             return
+        if r.get('pipeline') and r['synced']<r['shown'] and now-run['stamps'][-1]>.016:
+            # A coalesced update can leave a pose without a fresh sync. Request
+            # rendering only. Never repeat the command or invent a swap.
+            if now-run.get('refresh',0.)>.016:
+                run['window'].update()
+                run['window'].requestUpdate()
+                run['refresh'] = now
+                r['refresh_requests'] = r.get('refresh_requests',0)+1
         ready = r.get('synced',r['swapped'])
         if 'control' in run and run['swap_wait'] and ready<r['shown']:
             # A busy host can delay a queued swap past a frame and a half.
@@ -1140,6 +1260,9 @@ def _joint_tick(run):
         if run is not L._active:
             return
         end = _now()
+        if 'clock' in run:
+            clock = run['clock']
+            clock.mark(clock.handle,r['shown']+1)
         run['stamps'].append(end)
         run['cost'].append((end-now)*1000)
         r.update(state='dragging' if drag else 'writing',shown=r['shown']+1,last=f)
@@ -1574,10 +1697,12 @@ def _save_window(period,seconds):
 
 def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(0,1,0),
                  scale=.025,depth_step=.35,fps=30,timeout=60,pace_display=True,prepare_ui=True,autosave_period=None,quiet_outliner=False,
-                 timeline_window=0,pipeline=False,apply=False):
+                 timeline_window=0,pipeline=False,render_clock=False,apply=False):
     """Move a selected rig point with view restoration. A timeline window reverses sequences. Pipeline overlaps rendering."""
     from . import IK, Viewport
     drag = targets is None
+    if type(render_clock)!=bool or render_clock and not pipeline:
+        raise ValueError('render_clock requires a display-paced pipeline')
     if (type(timeline_window)!=int or timeline_window!=0 and not 8<=timeline_window<=900
             or type(pipeline)!=bool or pipeline and not pace_display):
         raise ValueError('Use timeline_window=0 or 8..900. Pipeline requires pace_display=True')
@@ -1627,11 +1752,12 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
                 arrow=items[2].property('value'),items=items,modes=_point_modes(items[3]),ds=ds)
     _point_context(opts)
     lease = (*_outliner_filter(),'CT_'+uuid.uuid4().hex) if quiet_outliner else None
+    clock = _FrameClock() if render_clock else None
     duration = timeout if drag else len(goals)/fps+int(bool(timeline_window))
     window = _save_window(autosave_period,duration)
     if not apply:
         return dict(state='preview',first=first,last_frame=last,anchor=anchor,writes=0,
-                    quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,
+                    quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,render_clock=render_clock,
                     order='current' if drag else 'descending' if timeline_window else 'ascending',save_window=window,fine_steps=sum(.001<d<.1 for d in distances))
     if window and window['state']!='clear':
         raise ValueError('Unconfirmed or conflicting autosave window. Inspect preview before starting')
@@ -1653,6 +1779,7 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
     run['report'].update(mode='point_drag' if drag else 'point_sequence',first=first,last_frame=last,
                          quiet_outliner=quiet_outliner,timeline_window=timeline_window,pipeline=pipeline,
                          order='current' if drag else 'descending' if timeline_window else 'ascending',range_changes=0,
+                         render_clock=render_clock,warmup_swaps=0,
                          save_window=window,prepare_ui_ms=prepare_ms,window_active=run['window'].isActive(),
                          stall_count=0,worst_stalls=[],pace_display=pace_display,peak_error=0.,held_writes=0,
                          anchor=anchor,small_moves=0,fine_writes=0,alignment_fallbacks=0,requested=None if drag else len(goals))
@@ -1660,6 +1787,9 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
         run.update(drag=True,axes=axes,scale=scale,depth=0.,depth_step=depth_step,input_ms=[],swap_ms=[])
         run['report'].update(wheel_events=0,shift_events=0,depth=0.,merged=0)
     try:
+        if clock:
+            run['clock'] = clock
+            clock.attach(run['window'])
         if pipeline:
             _prepare_display(run)
         if timeline_window:
@@ -1683,6 +1813,9 @@ def native_point(control,*,targets=None,first=None,horizontal=(1,0,0),vertical=(
                 run['frame'] = last
                 run['ready_at'] = _now()+1.
                 run['report']['state'] = 'preparing'
+            if pipeline:
+                run['ready_at'] = _now()+1.
+                run['window'].update()
     except Exception:
         if run is L._active:
             L._close('start_failed')

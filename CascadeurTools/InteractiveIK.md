@@ -29,6 +29,52 @@ preview = ct.InteractiveIK.native_point(point, **opts)
 ct.InteractiveIK.native_point(point, **opts, apply=True)
 ```
 
+### 可选的 Qt 渲染线程计时
+
+仅适用于 Windows x64、Qt 6.5.3、与宿主兼容的 MSVC 发行版。可选探针只用 [QQuickWindow 公开信号](https://doc.qt.io/qt-6.5/qquickwindow.html)，通过原生直接连接记录时间，不在渲染线程运行 Python。无需更换 Qt 或安装插件。发布源码，不分发二进制和 Qt SDK。
+
+在已设置 MSVC x64 环境的开发者 PowerShell 中切到 `CascadeurTools/extras/CTFrameClock`，把 `QTDIR` 指向 Qt 6.5.3 MSVC x64 的 SDK 根目录。用独立构建目录也可以，仅需将编译好的 `CTFrameClock.dll` 放回 `clock.cpp` 旁。只加载自己审核并编译的库。不要替换宿主的 Qt DLL。已加载的探针要等宿主正常退出后再更换。
+
+```powershell
+$q = $env:QTDIR
+cl.exe /nologo /std:c++17 /Zc:__cplusplus /permissive- /EHsc /O2 /MD /LD /DNOMINMAX /I"$q/include" /I"$q/include/QtCore" /I"$q/include/QtQuick" /I"$q/include/QtGui" /I"$q/include/QtQml" clock.cpp /link /LIBPATH:"$q/lib" Qt6Quick.lib Qt6Core.lib Qt6Gui.lib /OUT:CTFrameClock.dll
+```
+
+启用前按下节准备独立测试副本、已选控制点与全键轨道。以下选项用于替换下节示例中的同名参数。
+
+```python
+point = ct.Scene.selection()[0]["id"]
+opts = dict(timeline_window=16, quiet_outliner=True, pipeline=True,
+            render_clock=True, timeout=150, fps=30)
+# 序列传入按帧号递增的世界坐标，执行顺序倒序。拖动则省略下一行。
+opts.update(first=1, targets=goals)
+plan = ct.InteractiveIK.native_point(point, **opts)
+# 确认后单独执行，等待完成再查询
+ct.InteractiveIK.native_point(point, **opts, apply=True)
+# 稍后用以下两项对照检查
+r = ct.InteractiveIK.status()
+print(r.get("cadence_ok"), r.get("render"))
+```
+
+- 默认 `render_clock=False`，无原生依赖。显式开启要求 `pipeline=True`，预检会加载本地 DLL。版本不符或未编译时请关闭该选项。时间轴窗口配合 pipeline 时，约 1 秒准备期内持续请求重绘，`warmup_swaps` 单独计数。拖动请在预热后按下。错过刷新会再次请求重绘，不重发编辑。
+- 每次读回后为写入编号。原生信号按编号记录同步起止、渲染结束和首次换帧。沿用 GUI 侧 `swaps`、`input_swap_ms`、`cadence_ok`，另外报告 `render.swaps`、`render.input_swap_ms` 和 `render.cadence_ok`。未按顺序配对则停止或拒绝通过。GUI 排队错序时允许核对原生记录，`polled_swaps` 为主动核对成功数，未发生时省略。两种统计均包括这些已核对的编号。
+- `render` 中 `wait_ms` 为读回至同步开始，`sync_ms` 为同步区间，`draw_ms` 为同步结束至渲染结束，`present_ms` 为渲染结束至 Qt 换帧信号，`queue_ms` 为换帧信号至 GUI 确认。包括调度和等待，不能据此推算纯 GPU 时间或物理显示延迟。
+- 两种节奏检查均要求完成、至少两个样本、零读回迟到、零编辑超预算、事务与换帧逐个对应、平均频率至少为目标的 99%、换帧间隔不超过 1.5 帧。30 fps 下对应 50 ms。通过仍可有间隔超过 33.33 ms。对严格逐帧需求另查 `interval_ms.maximum`。被中断的任务不能据此验收。
+
+**大窗口复测**　前台 2558 × 1296，视口项 1854 × 1060，OpenGL。完整 Quinn 与下节相同，三条轨道各 902 键，已选左手单点驱动原绑定。16 帧显示窗口，未调整系统调度的最终测试记录如下。拖动使用合成 Qt 斜面圆周、Shift 和滚轮输入。
+
+| 运行 | 写入及配对 | 渲染换帧 fps | 最长渲染间隔 ms | 读回迟到 | 编辑超预算 | 渲染节奏 | GUI 节奏 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| 序列 1 | 900 | 30.013 | 42.01 | 0 | 0 | 通过 | 通过 |
+| 序列 2 | 900 | 30.008 | 80.55 | 18 | 1 | 未通过 | 未通过 |
+| 序列 3 | 900 | 30.010 | 46.87 | 0 | 0 | 通过 | 通过 |
+| 序列 4 | 900 | 30.018 | 43.92 | 0 | 0 | 通过 | 通过 |
+| 120 秒拖动 1 | 3601 | 29.994 | 64.24 | 3 | 1 | 未通过 | 未通过 |
+| 120 秒拖动 2 | 3601 | 30.003 | 42.80 | 0 | 0 | 通过 | 未通过 |
+| 120 秒拖动 3 | 3601 | 29.998 | 64.57 | 4 | 4 | 未通过 | 未通过 |
+
+序列 2 的慢帧中原生命令耗时 68.00 ms。最后两轮序列连续通过。末轮撤销仅变动第 1 帧，重做误差为零。控制点最大误差 0.000049 cm 以内，手关节 0.000200 cm 以内，39,277,800 个蒙皮样本最大残差 0.000054 cm 以内。拖动 2 的事件至原生换帧 P95 为 39.38 ms，GUI 确认 P95 为 58.37 ms。另有一次窗口失焦中断，已写入的 2950 次操作保留在测试副本，不算完整运行。原生命令偶发长耗时和 GUI 排队延迟仍在。不能保证持续零迟到。
+
 ### 多轨长序列与大窗口
 
 沿用上述副本、选区、键和视口要求。先让播放区间和时间轴显示范围覆盖整个目标，等待宿主完成插值。使用空筛选的大纲。以下示例接收按帧号递增排列的绝对世界坐标，先检查返回的 `order` 和 `fine_steps`。

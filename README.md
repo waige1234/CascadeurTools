@@ -221,6 +221,8 @@ print(ct.Checkpoint.create(root))
 
 **直接驱动蒙皮关节**可用 [InteractiveIK.joint_ik](CascadeurTools/InteractiveIK.md#蒙皮人物直接关节写入)。需要已烘焙、无控制器绑定的 FK 工作副本。临时 Quinn 重导入副本上，60 次独立事务在一轮中全部按时完成。12 秒斜向三维自动拖动平均换帧 30.02 fps，仍有两次换帧间隔超过 50 ms。用 `idle_probe` 测空闲间隔，用 `status()` 查看迟到、换帧和 `cadence_ok`。
 
+**[大窗口渲染线程实测](CascadeurTools/InteractiveIK.md#可选的-qt-渲染线程计时)**　完整 Quinn，2558 × 1296 前台窗口。16 帧时间轴窗口、预热和可选 Qt 计时下，4 轮三轨 900 帧测试有 3 轮通过，最后两轮连续通过。3 轮完整的 120 秒自动拖动均完成 3,601 次写入，1 轮通过渲染节奏检查，GUI 侧仍有通知积压。原生计时需自行编译 [CTFrameClock](CascadeurTools/extras/CTFrameClock/clock.cpp)，默认关闭。
+
 **[多轨长序列与大窗口](CascadeurTools/InteractiveIK.md#多轨长序列与大窗口)**　完整 Quinn 三轨各保留 902 个键，1920 × 1080 前台窗口，单点倒序写入 900 帧，一轮平均 30.034 fps，零迟到。最终两轮复测有 14 和 99 次迟到。启用临时时间轴窗口和渲染调度，120 秒自动三维拖动从 25.11 提升到 30.01 fps，仍有一次读回迟到。2558 × 1296 窗口的 900 帧平均达到 30 fps，未通过零超时检查。
 
 **完整绑定人物的单点三维移动**可试用 [InteractiveIK.native_point](CascadeurTools/InteractiveIK.md#原生单点移动)。临时 Quinn 保留全部控制器和蒙皮，启用 `quiet_outliner=True` 暂时筛空大纲。在 980 × 682 前台窗口，单轨打键样例完成 900 次独立提交，三轨打键样例完成 120 秒连续三维自动拖动和 3,601 次独立写入。两项均有零迟到、平均换帧约 30 fps 的通过记录。另一次 120 秒复测有两次迟到，早期多轨长序列未开启时间轴窗口。见[长序列与大纲刷新](CascadeurTools/InteractiveIK.md#长序列与大纲刷新)。该实验接口逐次调整并还原相机与步长，使用宿主绑定求解。准备耗时、微调、长拖动回收停顿和自动保存冲突见实测。不能保证每个间隔都在 33.33 毫秒内。

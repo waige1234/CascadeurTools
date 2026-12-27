@@ -1,5 +1,7 @@
 # CascadeurTools 使用手册
 
+大窗口单点可在副本试 timeline_window=16, quiet_outliner=True, pipeline=True，预热约 1 秒再拖动。仅在已用匹配 SDK 自行编译可信 CTFrameClock 时加 render_clock=True。默认不加载。分别检查 render.cadence_ok、cadence_ok 和最长间隔，Qt 时间不等于屏幕发光时间。见 [可选的 Qt 渲染线程计时](InteractiveIK.md#可选的-qt-渲染线程计时)。
+
 长序列在场景副本先预检 InteractiveIK.native_point(..., quiet_outliner=True, timeline_window=48, pipeline=True)。目标按正序传，临时窗口使序列倒序提交，最后停在起始帧。正序依赖保持 timeline_window=0。拖动可试 32 帧窗口，等界面稳定再按 Alt 左键。结束检查 range_restored、outliner_restored、synced、swapped、commands、cadence_ok。切勿在操作中改时间轴、切页或重复发写命令。见 [多轨长序列与大窗口](InteractiveIK.md#多轨长序列与大窗口)。
 
 长时间单点编辑可在副本预检 quiet_outliner=True。要求停靠大纲、三栏无筛选、播放和可见区间都覆盖目标。临时按随机名称筛掉所有行，结束查 outliner_restored，勿覆盖其他筛选。窗口换帧、事件延迟、超期计数分别核对。902 帧完整 Quinn 新动作只给 Hand_L 逐帧打键，一轮 900 次通过。多轨长序列、负载变化与持续交互仍可能超时。禁止删用户键来复现。

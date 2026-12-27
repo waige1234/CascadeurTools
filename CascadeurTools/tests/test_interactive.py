@@ -485,3 +485,62 @@ class InteractiveTests(unittest.TestCase):
                    timeline_window=48,report=dict(range_changes=0))
         I._follow_point(run,50)
         self.assertEqual(I._visible_range(b),(50,97))
+
+    def test_clock_requires_paced_pipeline(self):
+        for kwargs in [dict(render_clock=True),dict(pipeline=True,render_clock=1),
+                       dict(render_clock=True,pipeline=True,pace_display=False)]:
+            with self.assertRaises(ValueError):
+                I.native_point('hand',**kwargs)
+
+    def test_render_and_queued_timings_are_independent(self):
+        from types import SimpleNamespace
+        report = dict(fps=30,shown=3,swapped=3,transactions=3,misses=0,over_budget=0,
+                      long_swaps=1,cadence_ok=False)
+        rows = [(t+.001,t+.004,t+.009,t+.010) for t in (0.,.033,.067)]
+        run = dict(report=report,stamps=[0.,.033,.067],clock=SimpleNamespace(rows=rows),
+                   swaps=[.012,.065,.078],drag=True,event_times=[-.02,.013,.047])
+        self.assertTrue(I._render_report(run,'completed'))
+        render = report['render']
+        self.assertTrue(render['cadence_ok'])
+        self.assertFalse(report['cadence_ok'])
+        self.assertEqual(render['long_swaps'],0)
+        self.assertAlmostEqual(render['queue_ms']['maximum'],22)
+        self.assertAlmostEqual(render['input_swap_ms']['mean'],30)
+        report['misses'] = 1
+        I._render_report(run,'completed')
+        self.assertFalse(report['render']['cadence_ok'])
+        report['misses'] = 0
+        rows[-1] = (.068,.071,.10,.101)
+        run['swaps'][-1] = .11
+        self.assertTrue(I._render_report(run,'completed'))
+        self.assertFalse(report['render']['cadence_ok'])
+        self.assertEqual(report['render']['long_swaps'],1)
+        run['swaps'][-1] = .078
+        self.assertFalse(I._render_report(run,'completed'))
+        rows.pop()
+        self.assertFalse(I._render_report(run,'completed'))
+
+    def test_clock_rejects_stale_sync(self):
+        from unittest.mock import Mock
+        clock = Mock()
+        clock.sync.return_value = 1
+        run = dict(clock=clock,report=dict(shown=2,swapped=1,synced=1))
+        with patch.object(L,'_active',run), patch.object(I,'_joint_tick') as tick:
+            I._synced(run)
+            tick.assert_not_called()
+            clock.sync.return_value = 2
+            I._synced(run)
+            tick.assert_called_once_with(run)
+
+    def test_missing_sync_requests_paint_only(self):
+        from unittest.mock import Mock
+        run = dict(control='point',running=False,ds=None,window=Mock(),
+                   report=dict(fps=30,shown=2,swapped=1,synced=1,pipeline=True),
+                   swap_wait=.05,stamps=[9.9,10.],deadline=20.)
+        with patch.object(L,'_active',run), patch.object(I,'_return_tick'), \
+                patch.object(I,'_point_edit') as edit, patch.object(I,'_heartbeat',return_value=(10.02,0.)):
+            I._joint_tick(run)
+            I._joint_tick(run)
+            run['window'].requestUpdate.assert_called_once()
+            edit.assert_not_called()
+            self.assertEqual(run['report']['swapped'],1)
