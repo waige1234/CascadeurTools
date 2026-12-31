@@ -316,7 +316,26 @@ ct.batch([
 ])
 ```
 
-批处理会先核对所有函数签名，按顺序执行，默认遇错停止并返回已完成项。它不是原子事务；失败或网络超时后必须先查询现状，不要重放整批写入。
+批处理会先核对所有函数签名，按顺序执行，默认遇到异常就停止。`completed` 包含抛出异常的那一项。请检查每项的 `ok` 以及 `result` 内的业务状态。批处理不会自动回滚，收到失败或超时后先查现状，不要重放整批写入。需要依据结果决定是否继续时，用 [Workflow 的 require 条件](Workflow.md)。
+
+### 离线预检与精简查询
+
+```python
+import CascadeurTools as ct
+
+request = {"batch": [
+    {"op": "Scene.info"},
+    {"op": "Keyframe.list_keys", "args": {"first": 0, "last": 120, "summary": True}}
+]}
+print(ct.validate(request))
+print(ct.catalog(module="Keyframe", query="key", names_only=True))
+```
+
+`ct.validate` 可在普通 Python 中接收请求字典或 JSON 文本。它核对请求结构、签名以及内嵌工作流和 `Jobs.submit` 的静态条件，不执行操作。预检成功后，在编辑器中用 `ct.execute(request)`，在外部用 `ct.Bridge.run(request)`。`Bridge.script` 也会先做本地预检。场景状态、动态引用和具体操作的取值范围仍要在执行时核实。
+
+单条请求只接受 `op` 和可选的 `args` 对象。批量请求只接受非空 `batch` 数组和可选的布尔值 `stop_on_error`。仅显式 `false` 允许抛出异常后继续。两种请求混用、拼错外层字段、JSON 文本中出现重复键或非有限数都会被拒绝。`batch[1]` 指第二项。
+
+`Keyframe.list_keys(summary=True)` 为每条轨道保留 `layer_id` 和 `name`，返回闭区间内的 `count`、`first`、`last`。区间内无键时计数为 0，首尾均为 `null`。要读帧号列表请省略 `summary`，要读插值和切线请单独用 `details=True`。
 
 外部终端（当前目录为仓库根目录）：
 
@@ -326,6 +345,8 @@ python -m CascadeurTools catalog --module Pose
 python -m CascadeurTools help --query Pose.set_transform
 python -m CascadeurTools Scene.info
 python -m CascadeurTools --request CascadeurTools/examples/inspect.json
+python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json --validate
+python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json --compact
 ```
 
 `--request` 读取 UTF-8 JSON，避免 Windows 命令行复杂转义。`--script` 仅生成可粘贴进 MCP 的单行表达式。Bridge 使用已经配置的 `http://127.0.0.1:8765/mcp`，绕过系统代理；不会安装新服务或自动重试写操作。

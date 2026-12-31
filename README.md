@@ -34,6 +34,15 @@ CascadeurTools/                 ← 从这里运行 python -m ...
 
 前两条查询离线可用。能看到函数名和参数签名，就说明 Python 找到了包。此时无需启动 Cascadeur。
 
+查找接口时可先列出名称，选中后再用 `help` 看参数。准备执行 JSON 请求时，先用 `--validate` 离线检查结构和签名。以下两条命令都不会连接编辑器。
+
+```powershell
+python -m CascadeurTools catalog --module Pose --names-only --compact
+python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json --validate
+```
+
+在 Python 中对应 `ct.catalog(module="Pose", names_only=True)` 和 `ct.validate(request)`。预检不会检查当前场景、对象是否存在、授权或实际求解结果。各项写入仍需单独验收。
+
 ### 2. 连接编辑器
 
 1. 打开 Cascadeur，先使用空白页或作品副本。无需让助手接触原始工程。
@@ -45,6 +54,8 @@ python -m CascadeurTools health
 python -m CascadeurTools Scene.info
 python -m CascadeurTools --request CascadeurTools/examples/inspect.json
 ```
+
+处理长动画时，最后一条命令可以换成 `python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json --compact`。[精简示例](CascadeurTools/examples/inspect_compact.json) 读取场景、时间轴和各轨道的键数及首尾帧，省去关节列表和逐键数据。`--compact` 只省略 JSON 排版空白。
 
 健康检查应有 `"ok": true`。第二条返回活动场景，最后一条一次读取场景概况、最多 20 个关节、时间轴和关键帧。成功时检查 `ok`、`completed` 和每项的 `result`。例如空白页可能返回以下内容。
 
@@ -261,6 +272,7 @@ print(ct.Scene.selection())
 print(ct.Scene.objects(name="*hand*", limit=10))
 print(ct.catalog(module="Pose", query="character"))
 print(ct.help("Pose.restore_character"))
+print(ct.Keyframe.list_keys(first=0, last=120, summary=True))
 ```
 
 **预览 IK。** 在内置 Cascy 的临时副本中尝试以下代码。其他角色先用 `ct.IK.describe()` 查看自己的 Box 和 Point。多角色场景需明确绑定归属。

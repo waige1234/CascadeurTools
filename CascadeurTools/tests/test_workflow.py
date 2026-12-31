@@ -156,6 +156,81 @@ class TestWorkflow(unittest.TestCase):
                     W.run([self.base,bad])
             execute.assert_not_called()
 
+    def test_submit_rejects_invalid_plan_before_any_step(self):
+        check = dict(op='Timeline.info', path=['frame'], equals=2)
+        job = dict(op='Timeline.set_frame', args=dict(frame=2), checks=[check])
+        ref = {'$ref':'base', 'path':['frames', 1]}
+        invalid = [dict(stable=x) for x in (0, 101, True, 1.0, None)]
+        invalid += [dict(timeout=x) for x in (0, -1, 3600.1, True, None)]
+        invalid += [dict(args=x) for x in (dict(frame=2, scene=None), [], ref)]
+        invalid += [dict(checks=[]), dict(checks=[check]*33), dict(stable={'$ref':'later'})]
+        invalid += [dict(checks=[check, bad]) for bad in (
+            dict(op='Timeline.info', changed=False), dict(op='Timeline.info', changed=1),
+            dict(op='Timeline.info', changed=ref, tolerance=0), dict(check, changed=True),
+            dict(check, equals=ref, tolerance=-1), dict(check, equals=True, tolerance=ref),
+            dict(check, tolerance=False), dict(check, tolerance='0.1'),
+            dict(check, path='frame'), dict(check, path=[-1]), dict(check, path=[False]),
+            dict(check, path=['']), dict(check, path=[ref]),
+            dict(check, args=dict(scene=None)), dict(check, args=None),
+            dict(check, op='Timeline.playback', args=dict(playing=True)),
+            dict(check, op='Animation.inbetweening', args=dict(mode='test')),
+            dict(check, op='Timeline.set_frame', args=dict(frame=2)),
+        )]
+        with patch.object(W, '_execute') as execute, patch.object(Jobs._host, 'dialog') as dialog:
+            for change in invalid:
+                step = dict(id='job', op='Jobs.submit', args=dict(job, **change))
+                with self.subTest(change=change), self.assertRaises((TypeError, ValueError)):
+                    W.run([self.base, step])
+            execute.assert_not_called()
+            dialog.assert_not_called()
+
+    def test_submit_boundary_values(self):
+        check = dict(op='Timeline.playback', args={}, path=['fps'], equals=30, tolerance=0)
+        for stable, timeout, count in ((1, .01, 1), (100, 3600, 32)):
+            args = dict(op='Timeline.info', args=None, checks=[check]*count,
+                        stable=stable, timeout=timeout)
+            with patch.object(Jobs, 'active', side_effect=AssertionError('host job check')):
+                self.assertTrue(W.validate([dict(id='j', op='Jobs.submit', args=args)])['ok'])
+
+    def test_plain_submit_rejects_invalid_check_before_observation(self):
+        valid = dict(op='Timeline.info', path=['frame'], equals=2)
+        with patch.object(Jobs, '_job', None), patch.object(Jobs._host, 'dialog') as dialog, \
+                patch.object(Jobs, '_read') as read:
+            for invalid in (dict(valid, path=[True]), dict(valid, path=[-1]), dict(valid, equals=math.nan),
+                            dict(valid, args={'scene':None}), dict(valid, tolerance={'$ref':'step'})):
+                with self.subTest(check=invalid), self.assertRaises(ValueError):
+                    Jobs.submit('Timeline.set_frame', [valid, invalid], {'frame':2})
+            read.assert_not_called()
+            dialog.assert_not_called()
+
+    def test_submit_resolves_values_and_rechecks_before_dispatch(self):
+        target = {'$ref':'base', 'path':['frames', 1]}
+        zero = {'$ref':'base', 'path':['frames', 0]}
+        checks = [dict(op='Timeline.info', path=['frame'], equals=target, tolerance=zero),
+                  dict(op='Scene.objects', args={'limit':target}, changed={'$ref':'diff','path':['ok']})]
+        args = dict(op='Timeline.set_frame', args=dict(frame=target), checks=checks,
+                    stable={'$ref':'diff','path':['samples']}, timeout=target)
+        step = dict(id='job', op='Jobs.submit', args=args)
+        with patch.object(Jobs, '_job', None), patch.object(Jobs, '_history', {}), \
+                patch.object(Jobs._host, 'dialog', return_value=None), \
+                patch.object(Jobs._core, 'domain_scene', return_value=object()), \
+                patch.object(Jobs, '_read', side_effect=[{'frame':1}, [], {'frame':4}, [1],
+                                                        {'frame':4}, [1]]) as read, \
+                patch.object(ct, 'call', return_value=None) as dispatch:
+            for change in (dict(stable=zero), dict(timeout=zero), dict(checks=[
+                    dict(op='Timeline.info', changed=target)])):
+                bad = dict(step, args=dict(args, **change))
+                report = W.run([self.base, self.diff, bad])
+                self.assertEqual(report['stopped_at'], 'job')
+            dispatch.assert_not_called()
+            read.assert_not_called()
+            pending = W.run([self.base, self.diff, step])
+            self.assertEqual(pending['status'], 'pending')
+            self.assertEqual(read.call_args_list[1].args[0]['args'], {'limit':4})
+            self.assertEqual(W.advance(pending['job_id'])['status'], 'pending')
+            self.assertTrue(W.advance(pending['job_id'])['ok'])
+            dispatch.assert_called_once_with('Timeline.set_frame', frame=4)
+
     def test_failure_status(self):
         self.assertTrue(W._reject(dict(matched=False),{}))
         for status in ('not_improved','unmet','exceeded','dispatched','pending','partial',

@@ -95,7 +95,7 @@ class CoreTests(unittest.TestCase):
                 ct.call(name)
 
     def test_script_quotes_arguments_without_injection(self):
-        script = Bridge.script({'op':'Scene.current','args':{'text':"'\n__import__('bad')"}}, root='E:\\中文\\Cascadeur')
+        script = Bridge.script({'op':'Scene.objects','args':{'name':"'\n__import__('bad')"}}, root='E:\\中文\\Cascadeur')
         compile(script, '<test>', 'eval')
         self.assertIn('E:/中文/Cascadeur', script)
 

@@ -217,12 +217,24 @@ def history(limit=10):
     return copy.deepcopy(list(reversed(_history.values()))[:limit])
 
 
-def _available(timeout):
+def _validate_timeout(timeout):
     if type(timeout) not in (int,float) or not 0<timeout<=3600:
         raise ValueError('timeout must be in (0,3600]')
+
+
+def _available(timeout):
+    _validate_timeout(timeout)
     pending = active()
     if pending:
         raise RuntimeError('Previous job still pending: '+pending['job_id'])
+
+
+def _validate_path(path, *, nonempty_keys=False):
+    if not isinstance(path, list) or any(
+            not (isinstance(key, str) and (key or not nonempty_keys)
+                 or type(key) is int and key >= 0) for key in path):
+        raise ValueError('Paths are arrays of keys or nonnegative indices')
+    return path
 
 
 def _at(data,path):
@@ -249,19 +261,38 @@ def _equal(a,b):
     return a==b
 
 
-def _matches(before,current,check):
-    path = check.get('path',[])
-    a,b = _at(before,path),_at(current,path)
+def _deferred(value, allow_refs):
+    # Only Workflow preflight can defer a value. It validates reference syntax and order.
+    return allow_refs and isinstance(value, dict) and '$ref' in value
+
+
+def _validate_match(check, allow_refs=False):
     if ('equals' in check)==('changed' in check):
         raise ValueError('Specify either equals or changed=True')
     if 'changed' in check:
-        if check['changed'] is not True or 'tolerance' in check:
+        changed = check['changed']
+        if 'tolerance' in check or (changed is not True and not _deferred(changed, allow_refs)):
             raise ValueError('Use changed=True without tolerance')
+    elif 'tolerance' in check:
+        for key in ('tolerance', 'equals'):
+            value = check[key]
+            if _deferred(value, allow_refs):
+                continue
+            if (type(value) not in (int, float) or not math.isfinite(value)
+                    or key == 'tolerance' and value < 0):
+                raise ValueError('Use finite numbers and nonnegative tolerance')
+
+
+def _matches(before,current,check):
+    _validate_match(check)
+    path = check.get('path',[])
+    a,b = _at(before,path),_at(current,path)
+    if 'changed' in check:
         return not _equal(a,b)
     expected = check['equals']
     if 'tolerance' in check:
         tol = check['tolerance']
-        if any(type(x) not in (int,float) or not math.isfinite(x) for x in (tol,b,expected)) or tol<0:
+        if type(b) not in (int, float) or not math.isfinite(b):
             raise ValueError('Use finite numbers and nonnegative tolerance')
         return abs(expected-b)<=tol
     return _equal(b,expected)
@@ -277,13 +308,49 @@ AutoPhysics.mass_properties Animation.additive_state Animation.inbetweening Anim
 Animation.tween_settings Animation.foot_slide Animation.sample Unbaking.settings Pose.capture""".split())
 
 
-def _read(check):
-    from . import call
+def _read_args(check):
     op,args = check['op'],check.get('args',{})
-    if (not isinstance(args,dict) or op not in _READ or 'scene' in args or
+    if (not isinstance(args,dict) or not isinstance(op,str) or op not in _READ or 'scene' in args or
             (args and op in ('Timeline.playback','Animation.inbetweening','Animation.inbetween_cleanup'))):
         raise ValueError('Expected a read-only active scene observation')
+    return op, args
+
+
+def _read(check):
+    from . import call
+    op, args = _read_args(check)
     return call(op,**args)
+
+
+def _validate_submit(op, checks, args=None, stable=2, timeout=120, *, allow_refs=False):
+    """Validate offline and return the checks to observe, without changing job state."""
+    from . import _function
+    if not _deferred(timeout, allow_refs):
+        _validate_timeout(timeout)
+    args = {} if args is None else args
+    if (not isinstance(op,str) or op.startswith(('Jobs.','API.','Workflow.','Checkpoint.','Recovery.','LiveIK.','MotionRelay.','FastIK.','InteractiveIK.')) or
+            op in ('Scene.close','Scene.new','Scene.open_file','Scene.activate','Timeline.toggle_playback')
+            or not isinstance(args,dict) or 'scene' in args or _deferred(args, allow_refs)
+            or (op=='Scene.run_action' and args.get('action_id')=='Timeline.Play')):
+        raise ValueError('Use a single scene-local operation and bounded playback')
+    inspect.signature(_function(op)).bind(**args)
+    if (not isinstance(checks,list) or not 1<=len(checks)<=32 or
+            not _deferred(stable, allow_refs) and (type(stable)!=int or not 1<=stable<=100)):
+        raise ValueError('Use 1–32 checks and 1–100 stable polls')
+    # Preserve standalone submit's JSON snapshot. Workflow plans already passed
+    # JSON validation and still need their unresolved, literal field paths checked.
+    if not allow_refs:
+        checks = json.loads(json.dumps(checks,allow_nan=False))
+    for check in checks:
+        if not isinstance(check,dict) or 'op' not in check or set(check)-{'op','args','path','equals','changed','tolerance'}:
+            raise ValueError('Invalid observation')
+        query, options = _read_args(check)
+        if _deferred(options, allow_refs):
+            raise ValueError('Use named observation arguments')
+        inspect.signature(_function(query)).bind(**options)
+        _validate_path(check.get('path', []), nonempty_keys=allow_refs)
+        _validate_match(check, allow_refs)
+    return checks
 
 
 def submit(op, checks, args=None, stable=2, timeout=120):
@@ -293,24 +360,14 @@ def submit(op, checks, args=None, stable=2, timeout=120):
     instead of equals to compare to baseline. Requires at least one initially unmet goal.
     """
     global _job
-    from . import _function, call
+    from . import call
     _available(timeout)
     args = {} if args is None else args
-    if (not isinstance(op,str) or op.startswith(('Jobs.','API.','Workflow.','Checkpoint.','Recovery.','LiveIK.','MotionRelay.','FastIK.','InteractiveIK.')) or
-            op in ('Scene.close','Scene.new','Scene.open_file','Scene.activate','Timeline.toggle_playback')
-            or not isinstance(args,dict) or 'scene' in args
-            or (op=='Scene.run_action' and args.get('action_id')=='Timeline.Play')):
-        raise ValueError('Use a single scene-local operation and bounded playback')
-    inspect.signature(_function(op)).bind(**args)
-    if not isinstance(checks,list) or not 1<=len(checks)<=32 or type(stable)!=int or not 1<=stable<=100:
-        raise ValueError('Use 1–32 checks and 1–100 stable polls')
+    checks = _validate_submit(op, checks, args, stable, timeout)
     if _host.dialog():
         raise RuntimeError('Resolve pending dialog first')
-    checks = json.loads(json.dumps(checks,allow_nan=False))
     before, initial = [], []
     for check in checks:
-        if not isinstance(check,dict) or 'op' not in check or set(check)-{'op','args','path','equals','changed','tolerance'}:
-            raise ValueError('Invalid observation')
         value = _read(check)
         initial.append(_matches(value,value,check))
         before.append(value)

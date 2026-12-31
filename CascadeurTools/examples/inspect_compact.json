@@ -1,0 +1,7 @@
+{
+  "batch": [
+    {"op": "Scene.info"},
+    {"op": "Timeline.info"},
+    {"op": "Keyframe.list_keys", "args": {"summary": true}}
+  ]
+}

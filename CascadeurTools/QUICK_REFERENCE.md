@@ -1,6 +1,6 @@
 # 函数速查
 
-由 ct.catalog(details=True) 生成；精确说明可用 ct.help("Module.function") 查询。
+由 ct.catalog(details=True) 生成。先给 `ct.catalog` 传入 `names_only=True` 筛选名称，再用 `ct.help` 看参数。提交请求前可用 `ct.validate` [离线预检](README.md#离线预检与精简查询)。
 
 [Live Link 独立接口](LiveLinkPreview.md)需直接导入。短片用 `LiveLinkPlayback.play` 的 `paced=True`，同机姿势编辑用 `listen_edits` 和 `send_edits`，外部端口检查用 `LiveLinkHost.audit`。这些操作不进入通用批处理目录。
 
@@ -133,7 +133,7 @@
 - `Keyframe.edit_sections(first, last, changes, layer_ids=None, scene=None)` — Patch existing keys in [first,last] and/or their outgoing intervals, verifying metadata.
 - `Keyframe.graph_tangents(first, last, reset=False, channels=None)` — Inspect or clear custom graph velocities for the selected object's named scalar channels.
 - `Keyframe.insert(frames, layer_ids=None, scene=None)` — 在选定轨道插入关键帧并保留已有插值；帧必须处于已有动画内。
-- `Keyframe.list_keys(layer_ids=None, first=None, last=None, details=False, scene=None)` — 读取各轨道关键帧；默认全部轨道，可选择返回插值/切线详情。
+- `Keyframe.list_keys(layer_ids=None, first=None, last=None, details=False, scene=None, *, summary=False)` — 读取轨道关键帧。details 含插值和切线，summary 只返回各轨道键数和首尾帧。
 - `Keyframe.menu_section(field, value, layer_ids, first, last=None)` — Apply an explicit native timeline menu choice to keys, inclusive. Leaves the new selection active.
 - `Keyframe.remove(frames, layer_ids=None, scene=None)` — 删除关键帧 section，保留 0 帧；不压缩时间轴。
 - `Keyframe.reset_tangents(first, last=None, layer_ids=None, scene=None)` — Reset key tangent mode and both velocity weights to native defaults, with readback.

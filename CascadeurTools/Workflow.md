@@ -36,6 +36,8 @@ def clean_and_export(points, first, last, target, mode="pin", tolerance=0.05):
 
 ## 等待异步结果
 
+`Workflow.validate(steps)` 会在第一步写入前校验 `Jobs.submit` 的子操作、只读观察、字段路径、稳定次数和超时。观察条件可用 `changed=True`，或 `equals` 加可选的非负数值容差。不能将 `changed` 和容差一起使用。操作与观察都使用活动场景，请不要传入 `scene`。通过 `$ref` 获取的值在解析后再次校验，届时若失败，先前已完成的步骤不会回滚。
+
 ```python
 # 仅在已预先选好一个绑定人物和连续动画区间、物理预览关闭的副本上运行
 steps = [

@@ -53,9 +53,12 @@ def health(base_url='http://127.0.0.1:8765', timeout=5):
 
 
 def script(request, root=None):
-    """Build a warm request. Use reload_tools explicitly after editing installed modules."""
+    """Check the wire request locally before generating a run_script expression."""
+    from . import validate
     root = str(root or library_root()).replace('\\', '/')
-    payload = json.dumps(request, ensure_ascii=True, allow_nan=False)
+    payload = request if isinstance(request, str) else json.dumps(
+        request, ensure_ascii=True, allow_nan=False, separators=(',', ':'))
+    validate(payload)
     return (f"(__import__('sys').path.insert(0, {root!r}) if {root!r} not in __import__('sys').path else None, "
             f"__import__('CascadeurTools').execute({payload!r}))[-1]")
 

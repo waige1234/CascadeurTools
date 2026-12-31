@@ -25,10 +25,7 @@ _BLOCK = frozenset(('Scene.new', 'Scene.close', 'Scene.activate', 'Scene.open_fi
 
 
 def _path(path):
-    if not isinstance(path, list) or any(not (isinstance(p, str) and p or
-                                             type(p) is int and p >= 0) for p in path):
-        raise ValueError('Paths are arrays of keys or nonnegative indices')
-    return path
+    return Jobs._validate_path(path, nonempty_keys=True)
 
 
 def _at(value, path):
@@ -115,21 +112,9 @@ def _prepare(steps):
                     'FBX.add_model', 'FBX.import_glb')) or
                     child.startswith(('Workflow.', 'API.', 'Menu.', 'Jobs.', 'Actions.', 'Checkpoint.', 'Recovery.', 'LiveIK.', 'MotionRelay.','FastIK.','InteractiveIK.'))):
                 raise ValueError('Unsupported nested operation')
-            inspect.signature(_function(child)).bind(**args.get('args', {}))
             if child.startswith('FBX.export') or child == 'Animation.fix_foot':
                 raise ValueError('Use this synchronous operation directly with require')
-            checks = args['checks']
-            if not isinstance(checks, list) or not 1 <= len(checks) <= 32:
-                raise ValueError('Expected 1 to 32 checks')
-            for check in checks:
-                if not isinstance(check, dict) or check.get('op') not in Jobs._READ:
-                    raise ValueError('Expected read-only check')
-                if set(check) - {'op','args','path','equals','changed','tolerance'}:
-                    raise ValueError('Invalid check fields')
-                inspect.signature(_function(check['op'])).bind(**check.get('args', {}))
-                _path(check.get('path', []))
-                if ('equals' in check) == ('changed' in check):
-                    raise ValueError('Specify equals or changed')
+            Jobs._validate_submit(**args, allow_refs=True)
         if op == 'Jobs.start' and args['kind'] not in ('rig','physics','ragdoll','unbaking'):
             raise ValueError('Unknown job kind')
         _refs(args, seen, True)

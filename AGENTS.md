@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+按需读取。先用 `ct.catalog(module="Pose", names_only=True)` 筛选，再用 `ct.help("Pose.capture")` 查参数。长动画先用 `ct.Keyframe.list_keys(summary=True)` 或 [精简检查示例](CascadeurTools/examples/inspect_compact.json)。可用 `ct.validate(request)` 或 `--validate` 离线检查请求。批处理遇到异常默认停止，具体效果仍要检查回执和实际场景。
+
 可选 [Windows 线程调度](CascadeurTools/InteractiveIK.md#可选的-windows-线程调度) 仅用于独立空闲宿主。在已匹配 Qt 及 TBB 接口 11103 且自行编译两个模块的 Windows x64 混合架构机器，先预检下述参数并加 parallel_limit=6。临时更改 GUI 调度和宿主内 TBB 并行上限。默认 0。停止或中断检查 scheduler_restored，勿同时运行其他任务。900 帧有连续通过记录，长拖动仍偶发迟到。
 
 大窗口单点可在副本试 timeline_window=16, quiet_outliner=True, pipeline=True，预热约 1 秒再拖动。仅在已用匹配 SDK 自行编译可信 CTFrameClock 时加 render_clock=True。默认不加载。分别检查 render.cadence_ok、cadence_ok 和最长间隔，Qt 时间不等于屏幕发光时间。见 [可选的 Qt 渲染线程计时](CascadeurTools/InteractiveIK.md#可选的-qt-渲染线程计时)。

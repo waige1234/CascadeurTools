@@ -55,8 +55,10 @@ def _snapshot_value(value):
     return value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else value
 
 
-def list_keys(layer_ids=None, first=None, last=None, details=False, scene=None):
-    """读取各轨道关键帧；默认全部轨道，可选择返回插值/切线详情。"""
+def list_keys(layer_ids=None, first=None, last=None, details=False, scene=None, *, summary=False):
+    """读取轨道关键帧。details 含插值和切线，summary 只返回各轨道键数和首尾帧。"""
+    if type(summary) is not bool or (summary and details):
+        raise ValueError('Use summary=True or details=True separately')
     if first is not None:
         _frame(first, "first")
     if last is not None:
@@ -68,9 +70,22 @@ def list_keys(layer_ids=None, first=None, last=None, details=False, scene=None):
     result = []
     for item in _layer_ids(layer_ids, domain):
         layer = lv.layer(item)
-        frames = [f for f in layer.key_frame_indices()
-                  if (first is None or f >= first) and (last is None or f <= last)]
-        record = {"layer_id": str(item), "name": layer.header.name, "frames": frames}
+        selected = (f for f in layer.key_frame_indices()
+                    if (first is None or f >= first) and (last is None or f <= last))
+        record = {"layer_id": str(item), "name": layer.header.name}
+        if summary:
+            low = high = None
+            count = 0
+            for f in selected:
+                count += 1
+                if low is None or f < low:
+                    low = f
+                if high is None or f > high:
+                    high = f
+            record.update(count=count, first=low, last=high)
+            result.append(record)
+            continue
+        frames = record["frames"] = list(selected)
         if details:
             record["sections"] = {str(f): _section_info(layer.section(f)) for f in frames}
         result.append(record)

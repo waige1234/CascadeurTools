@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import json
+import math
 
 from ._core import CascadeurError, CapabilityError, ModifyError, jsonable
 
@@ -77,18 +78,83 @@ def call(operation=None, /, **kwargs):
     return jsonable(_function(operation)(**kwargs))
 
 
-def batch(operations, stop_on_error=True):
-    """Execute [{op, args}] in order. NOT atomic; reports partial completion."""
+def _unique_object(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f'Duplicate JSON key: {key}')
+        obj[key] = value
+    return obj
+
+
+def _finite_float(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError('Expected a finite JSON number')
+    return value
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object,
+                      parse_float=_finite_float, parse_constant=_finite_float)
+
+
+def _prepare_item(entry):
+    if not isinstance(entry, dict) or 'op' not in entry or set(entry) - {'op', 'args'}:
+        raise ValueError('Expected op and optional args only')
+    op, kwargs = entry['op'], entry.get('args', {})
+    if not isinstance(kwargs, dict):
+        raise ValueError('args must be an object')
+    function = _function(op)
+    inspect.signature(function).bind(**kwargs)
+    # Check nested plans before an earlier item can write to the scene.
+    if op in ('Workflow.run', 'Workflow.save', 'Workflow.validate'):
+        __getattr__('Workflow').validate(kwargs['steps'])
+    elif op == 'Jobs.submit':
+        __getattr__('Jobs')._validate_submit(**kwargs)
+    return op, function, kwargs
+
+
+def _prepare_batch(operations, stop_on_error):
+    if type(stop_on_error) is not bool:
+        raise ValueError('stop_on_error must be true or false')
+    if not isinstance(operations, (list, tuple)) or not operations:
+        raise ValueError('batch must be a nonempty array')
     prepared = []
-    for entry in operations:
-        if not isinstance(entry, dict) or set(entry) - {'op', 'args'}:
-            raise ValueError('Each batch item must contain op and optional args')
-        function = _function(entry['op'])
-        kwargs = entry.get('args', {})
-        if not isinstance(kwargs, dict):
-            raise ValueError('args must be an object')
-        inspect.signature(function).bind(**kwargs)
-        prepared.append((entry['op'], function, kwargs))
+    for index, entry in enumerate(operations):
+        try:
+            prepared.append(_prepare_item(entry))
+        except (TypeError, ValueError) as exc:
+            raise type(exc)(f'batch[{index}]: {exc}') from exc
+    return prepared
+
+
+def _prepare(request):
+    if isinstance(request, str):
+        request = _loads(request)
+    if not isinstance(request, dict):
+        raise ValueError('request must be an object')
+    if 'batch' not in request:
+        return [_prepare_item(request)], None
+    if set(request) - {'batch', 'stop_on_error'}:
+        raise ValueError('Expected batch and optional stop_on_error only')
+    stop = request.get('stop_on_error', True)
+    return _prepare_batch(request['batch'], stop), stop
+
+
+def validate(request):
+    """Check request structure and signatures offline. No scene access or execution."""
+    prepared, stop = _prepare(request)
+    return dict(ok=True, operations=[op for op, _, _ in prepared],
+                batch=stop is not None, stop_on_error=stop, atomic=False)
+
+
+def batch(operations, stop_on_error=True):
+    """Validate all items, then run in order. Stop on exceptions by default. NOT atomic."""
+    return _run_batch(_prepare_batch(operations, stop_on_error), stop_on_error)
+
+
+def _run_batch(prepared, stop_on_error):
     results = []
     for operation, function, kwargs in prepared:
         try:
@@ -101,8 +167,10 @@ def batch(operations, stop_on_error=True):
             'requested': len(prepared), 'atomic': False, 'results': results}
 
 
-def catalog(module=None, query='', details=False):
-    """List compact signatures; available in ordinary Python without csc."""
+def catalog(module=None, query='', details=False, *, names_only=False):
+    """List signatures offline, or just matching operation names with names_only=True."""
+    if type(names_only) is not bool or (details and names_only):
+        raise ValueError('Use names_only=True or details=True separately')
     names = (module,) if module else MODULES
     result = []
     for module_name in names:
@@ -115,6 +183,9 @@ def catalog(module=None, query='', details=False):
             full = module_name + '.' + name
             doc = inspect.getdoc(function) or ''
             if query.casefold() not in (full + ' ' + doc).casefold():
+                continue
+            if names_only:
+                result.append(full)
                 continue
             entry = {'op': full, 'signature': str(inspect.signature(function))}
             if details:
@@ -132,10 +203,8 @@ def help(operation):
 
 def execute(request):
     """Accept JSON string/object: {op,args} or {batch:[...],stop_on_error:true}."""
-    if isinstance(request, str):
-        request = json.loads(request)
-    if not isinstance(request, dict):
-        raise ValueError('request must be an object')
-    if 'batch' in request:
-        return batch(request['batch'], request.get('stop_on_error', True))
-    return call(request['op'], **request.get('args', {}))
+    prepared, stop = _prepare(request)
+    if stop is not None:
+        return _run_batch(prepared, stop)
+    _, function, kwargs = prepared[0]
+    return jsonable(function(**kwargs))
