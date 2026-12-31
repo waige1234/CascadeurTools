@@ -298,13 +298,13 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、463 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、464 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
 | [Scene](CascadeurTools/QUICK_REFERENCE.md#scene) | 38 | 多场景、活动页、选择、相机、网格、视口、另存与工作状态恢复 | `info`、`objects`、`save_workspace`、`restore_workspace` |
 | [Skeleton](CascadeurTools/QUICK_REFERENCE.md#skeleton) | 12 | 关节层级、父子关系、骨骼编号、名称和 UUID 解析 | `joints`、`hierarchy`、`resolve`、`reparent` |
-| [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 18 | Quick Rig 模板匹配、自动推断、RigBuilder、绑定拆除计划与重建 | `match_template`、`infer_template`、`rebuild_rig` |
+| [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 19 | Quick Rig 模板匹配、蒙皮参考姿势、铰链方向、道具分轨、动画验收、绑定重建 | `bind_plan`、`auto_rig`、`rebuild_rig` |
 | [Controller](CascadeurTools/QUICK_REFERENCE.md#controller) | 20 | 控制器查询、轴锁、可见性、可选性、分组、运动学和点约束 | `configure`、`locks`、`kinematics`、`point_constraint` |
 | [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 19 | 局部及世界变换、控制点迭代定位与验收、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`place_point`、`check_position` |
 | [Keyframe](CascadeurTools/QUICK_REFERENCE.md#keyframe) | 12 | 插键、移除、烘焙、插值、曲线切线与区段编辑 | `list_keys`、`insert`、`set_interpolation`、`graph_tangents` |
@@ -375,7 +375,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | 重定向 | Backflip → UE5 Quinn，同样 46 帧 × 39 对骨骼 | 根位置最大差 0.08855，旋转 RMS 0.896°，肢段方向 RMS 0.958° |
 | 格式往返 | GLB 逐帧核对关节。FBX 的三种导入模式各核对第 32 帧的 58 个关节 | GLB 最大位置误差 0.000330，FBX 抽样最大误差 0.000156 |
 | [手部位置写回](CascadeurTools/README.md#人物精确控制) | 后空翻人物，左手主点沿世界 X 移动 0.5 | 单次写入偏差约 0.00600144，单事务内 6 次更新后约 0.00000143，独立读回两次达标 |
-| [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 原生完整流程保留 361 键，控制点偏差最高约 43.31。保留采样模式保留 532 键，保存重开后控制点最大偏差约 0.000096。可编辑模式保留 1,560 键，重开后约 0.040 |
+| [带动画的 Quick Rig](CascadeurTools/Quality.md#带动画的-quick-rig) | 后空翻 GLB 副本，124 帧、45 个槽位、58 个关节、3 块蒙皮、2 个道具 | 双脚局部旋转最大偏差从 5.026° 降至 0.089°，世界旋转从 2.822° 降至 0.00105°。保存重开后蒙皮顶点最大位移约 0.06534 |
+| [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 保留采样模式保留 532 键，重开后控制点最大偏差约 0.000096。可编辑模式在同一误差上限下从删 52 键增至删 122 键，保留 1,490 键，重开后控制点最大偏差约 0.03993 |
 
 ### 可见编辑器与 PIE 彩色同步
 

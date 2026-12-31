@@ -73,7 +73,7 @@ def _has_ref(value):
 
 def _validate_rig_options(options, allow_refs):
     inspect.signature(Rigging.auto_rig).bind(**options)
-    for name in ('allow_hinge_warnings', 'create_autoposing'):
+    for name in ('allow_hinge_warnings', 'create_autoposing', 'use_bind_pose'):
         value = options.get(name, False)
         if name == 'create_autoposing' and value is None:
             continue
@@ -153,6 +153,9 @@ def start(kind, mode=None, timeout=120, **options):
         if j['rig']['status']=='blocked':
             _job = j
             return _result(j,'blocked',rig=j['rig'])
+        if j['rig']['status']!='completed':
+            _job = j
+            return _result(j,'failed',rig=j['rig'],reason='Rig verification incomplete. Inspect before retrying')
         j['phase'] = 'verify_rig'
     else:
         selection = Timeline.selection()

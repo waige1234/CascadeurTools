@@ -63,7 +63,8 @@
 ## Rigging
 
 - `Rigging.add_elements(joint_pairs, options=None, allow_warnings=False, scene=None)` — Build prototype elements from explicit [[start_joint,end_joint_or_null]].
-- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None)` — Build an unrigged character; explicit opt-in only for known hinge warnings.
+- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None, use_bind_pose=False)` — Build a rig, optionally using a skinned biped's rest pose and checking its motion.
+- `Rigging.bind_plan(path=None, content=None, overrides=None)` — Preview biped skin, hinge directions and static props for use_bind_pose=True.
 - `Rigging.build_from_json(path=None, data=None, allow_warnings=False, scene=None)` — Build a final rig using the installed RigBuilder JSON schema.
 - `Rigging.configure(mirror_plane=None, create_autoposing=None, axis_after_qrt=None, scene=None)` — Set documented Quick Rig options; plane/axis use native integer enums.
 - `Rigging.create_from_template(path=None, content=None, scene=None)` — Dispatch Quick Rig creation in rig mode after checking all assignments.

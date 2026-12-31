@@ -1,7 +1,7 @@
 import copy
 import math
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import CascadeurTools as ct
 from CascadeurTools import AnimationDiff as D, AnimationQuality as Q, CurveOptimization as C
@@ -115,6 +115,96 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_editable_partial_target_does_not_write_other_layers(self):
+        frames = list(range(12))
+        source = sample([0]*12)
+        points = sample([0]*12)
+        points['tracks'] = {'p':points['tracks']['base']}
+        # A driven control outside the selection must constrain the global fit.
+        points['tracks']['driven'] = copy.deepcopy(points['tracks']['p'])
+        points['tracks']['driven']['values']['position'][5] = [9,0,0]
+        ids = ['fk','body']
+        objects = {'body':['p'],'fk':['a'],'outside':['driven','base']}
+        ds = MagicMock()
+        layers = {k:MagicMock(obj_ids=v) for k,v in objects.items()}
+        ds.layers_viewer().layer.side_effect = layers.__getitem__
+        before = dict(points=points,joints=source)
+        keys = {k:dict(frames=frames[:],sections={str(i):{} for i in frames}) for k in objects}
+        original = copy.deepcopy(keys)
+        model = MagicMock()
+        def change(label,edit,domain,base,expected,*args,**kwargs):
+            edit(model,None,None)
+            self.assertEqual(expected['outside'],original['outside'])
+            self.assertIs(base,before)
+            return dict(layout_matched=True,applied=True)
+        with patch.object(C,'_ready',return_value=ds),patch.object(C,'_layers',return_value=ids), \
+                patch.object(C,'_keys',return_value=keys),patch.object(C,'_layers_safe',return_value={7}), \
+                patch.object(C,'_scalar_keys',return_value=({8},{})),patch.object(C,'_unbake_snapshot',return_value=before), \
+                patch.object(ct.Sampling,'capture',return_value=sample([0]*9)),patch.object(C._core,'csc'), \
+                patch.object(ct.Keyframe,'_copy_section'),patch.object(ct.Keyframe,'_patch_section'), \
+                patch.object(C,'_commit',side_effect=change) as commit:
+            args = ids,1,9,.05,.1,.0001,[3],4,.001
+            planned = C._reduce(*args,False,'editable')
+            commit.assert_not_called()
+            self.assertEqual(keys,original)
+            self.assertEqual(planned['protected'],[1,3,7,8,9])
+            self.assertIn(5,planned['layer_plans']['body']['keep'])
+            self.assertIn(5,planned['layer_plans']['fk']['remove'])
+            result = C._reduce(*args,True,'editable')
+        self.assertEqual(planned['layer_plans'],result['layer_plans'])
+        expected = {(f,k) for k,p in planned['layer_plans'].items() for f in p['remove']}
+        self.assertEqual(len(expected),result['removed_sections'])
+        self.assertEqual(len(expected),planned['planned_sections'])
+        self.assertEqual({c.args for c in model.layers_editor().unset_section.call_args_list},expected)
+        for f,k in expected:
+            self.assertIn(k,ids)
+            self.assertNotIn(f,[0,1,3,7,8,9,10,11])
+
+    def test_editable_coupled_controls_share_scalar_constraints(self):
+        frames = list(range(3,8))
+        source = sample([9,8,7,0,0,0,0,0,6])
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        p=C._editable_plan(frames,dict(points=source),{'A':{'a'},'B':{'base'}},
+                           {'A':{},'B':{'weight':[0.,0.,1.,0.,0.]}},limits,{3,7},None)
+        self.assertEqual(p['remove'],[])
+        self.assertEqual(p['keep'],frames)
+        self.assertEqual(p['planned_sections'],0)
+        self.assertEqual(p['layer_plans']['A']['remove'],[])
+        self.assertEqual(p['layer_plans']['B']['remove'],[])
+
+    def test_editable_separate_scalar_and_frame_offset(self):
+        frames = list(range(3,8))
+        source = sample([9,8,7,0,0,0,0,0,6])
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        with patch.object(ct.Sampling,'capture',return_value=sample([0]*5)):
+            p=C._editable_plan(frames,dict(joints=source),{'A':{'a'},'B':{'base'}},
+                               {'A':{},'B':{'weight':[0.,0.,1.,0.,0.]}},limits,{3,7},None)
+        self.assertEqual(p['remove'],[4,5,6])
+        self.assertEqual(p['keep'],[3,7])
+        self.assertEqual(p['planned_sections'],3)
+        self.assertEqual(p['layer_plans']['A']['remove'],[4,5,6])
+        self.assertEqual(p['layer_plans']['B']['remove'],[])
+
+    def test_editable_local_does_not_rekey_inherited_motion(self):
+        frames = list(range(9))
+        source = sample([0,9,0,9,0,9,0,9,0])
+        local = sample([0]*9)
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        with patch.object(ct.Sampling,'capture',return_value=local) as capture:
+            p=C._editable_plan(frames,dict(joints=source),{'A':{'a'}},{'A':{}},limits,{0,4,8},2)
+        capture.assert_called_once_with(['a'],0,8,space='local',channels=['position','rotation','scale'])
+        self.assertEqual(p['layer_plans']['A']['space'],'local')
+        self.assertEqual(p['keep'],[0,2,4,6,8])
+        self.assertEqual(p['planned_sections'],4)
+
+    def test_editable_local_reserves_rotation_budget(self):
+        source = sample([0,0,0],[0,.09,0])
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        with patch.object(ct.Sampling,'capture',return_value=source):
+            p=C._editable_plan([0,1,2],dict(joints=source),{'A':{'a'}},{'A':{}},limits,{0,2},None)
+        self.assertEqual(p['remove'],[])
+        self.assertEqual(p['planned_sections'],0)
+
     def test_preserve_labels_and_max_gap(self):
         r = C._reduction_plan(list(range(2,14)), [], {}, {2,7,13}, 3, True)
         self.assertEqual(r['keep'], [2,5,7,10,13])

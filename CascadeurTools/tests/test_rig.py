@@ -6,6 +6,81 @@ import numpy as np
 from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
 
 
+class BindPoseTests(unittest.TestCase):
+    def test_reference_not_first_frame(self):
+        positions = {}
+        for side,x in (('l',1.),('r',-1.)):
+            for part,y,z in [('thigh',2,0),('calf',1,1),('foot',0,0),
+                             ('arm',4,0),('forearm',3,-1),('hand',2,0)]:
+                positions[part+'_'+side] = np.array([x,y,z])
+        self.assertTrue(all(h['safe'] for h in Rigging._hinges(positions).values()))
+        positions['calf_l'][2] = -1
+        positions['calf_r'][2] = -.1
+        report = Rigging._hinges(positions)
+        self.assertFalse(report['calf_l']['safe'])
+        self.assertTrue(report['calf_r']['safe'])
+        positions['foot_l'] = positions['thigh_l']
+        with self.assertRaisesRegex(ValueError,'Degenerate'):
+            Rigging._hinges(positions)
+
+    def test_inverse_binds_must_be_rigid(self):
+        m = np.eye(4)
+        m[:3,3] = [4,5,6]
+        np.testing.assert_allclose(Rigging._bind_matrices([m])[0][:3,3],[-4,-5,-6])
+        for value in (0,-1,2,float('nan')):
+            m[0,0] = value
+            with self.assertRaises(ValueError):
+                Rigging._bind_matrices([m])
+        for values in ([],[np.eye(3)]):
+            with self.assertRaises(ValueError):
+                Rigging._bind_matrices(values)
+
+    def test_twist_slots_use_unique_parent_paths(self):
+        rows = [{'Joint name':'hand','Joint path':[prefix]} for prefix in ['L','R']]
+        objects = [dict(id=i,name=n,parent=p,behaviours=['Joint'])
+                   for i,n,p in [('1','R',None),('2','L',None),('3','hand','1'),('4','hand','2')]]
+        self.assertEqual(Rigging._resolve_rows(rows,None,objects)[1],['4','3'])
+        objects[0]['parent'] = '3'
+        with self.assertRaisesRegex(ValueError,'Cyclic'):
+            Rigging._resolve_rows(rows,None,objects)
+
+    def test_bad_bind_fails_before_entering_rig_mode(self):
+        with patch.object(Rigging,'status',return_value=dict(rig_mode=False,rigs=[],joint_count=1)), \
+                patch('CascadeurTools._host.dialog',return_value=None), \
+                patch.object(Rigging,'_source',return_value=('explicit','{}',[],[])), \
+                patch.object(Rigging,'_prepare_bind',side_effect=ValueError('bad skin')), \
+                patch.object(Rigging,'enter') as enter:
+            with self.assertRaisesRegex(ValueError,'bad skin'):
+                Rigging.auto_rig(use_bind_pose=True)
+            with self.assertRaisesRegex(ValueError,'boolean'):
+                Rigging.auto_rig(use_bind_pose=1)
+            enter.assert_not_called()
+
+    def test_reference_never_accepts_hinge_dialog(self):
+        from CascadeurTools import _host
+        dlg = ['Hinge calf_r might be bent backwards. This could cause autoposing issues.\nProceed?',
+               ['Continue','Cancel']]
+        self.assertTrue(Rigging._hinge_warning(dlg))
+        with patch.object(Rigging,'status',return_value=dict(rig_mode=False,rigs=[],joint_count=1)), \
+                patch.object(_host,'dialog',side_effect=[None,dlg]), patch.object(_host,'respond') as reply, \
+                patch.object(Rigging,'_source',return_value=('explicit','{}',[],[])), \
+                patch.object(Rigging,'_prepare_bind'), patch.object(Rigging,'_set_reference'), \
+                patch.object(Rigging,'enter'), patch.object(Rigging,'create_from_template'):
+            result=Rigging.auto_rig(use_bind_pose=True,allow_hinge_warnings=True)
+        reply.assert_not_called()
+        self.assertEqual(result['status'],'blocked')
+
+    def test_partial_rig_job_cannot_pass_on_structure(self):
+        from CascadeurTools import Jobs
+        with patch.object(Jobs,'_job',None), patch.object(Jobs,'_history',{}), \
+                patch.object(Jobs._core,'domain_scene'), patch.object(Jobs._host,'dialog',return_value=None), \
+                patch.object(Rigging,'auto_rig',return_value=dict(status='partial',applied=True)):
+            r = Jobs.start('rig',use_bind_pose=True)
+            self.assertEqual(r['status'],'failed')
+            self.assertEqual(Jobs.status(r['job_id']),r)
+            self.assertIsNone(Jobs.active())
+
+
 class PoseTests(unittest.TestCase):
     def setUp(self):
         self.ds = Mock()

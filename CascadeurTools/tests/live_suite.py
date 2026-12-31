@@ -169,10 +169,38 @@ def _place_restored():
     return h.record('place_restored', check)
 
 
+def _skin_samples():
+    import numpy as np
+    ds = _core.domain_scene()
+    bv = ds.behaviour_viewer()
+    joints = {bv.get_behaviour_owner(b) for b in bv.get_behaviours('Joint')}
+    calc = _core.csc().domain.calc_skinned_mesh
+    result = {}
+    for b in bv.get_behaviours('MeshObject'):
+        links = set(bv.get_behaviour_objects_range(b,'linked_objects'))
+        if not links or not links<=joints:
+            continue
+        obj = bv.get_behaviour_owner(b)
+        result[str(obj)] = np.stack([np.array(calc(ds,obj,f).positions,dtype=float,copy=True)
+                                    for f in range(124)])
+    assert result and all(np.isfinite(v).all() for v in result.values())
+    return result
+
+
+def _fidelity_scalars():
+    from .. import CurveOptimization, Timeline
+    ds = _core.domain_scene()
+    ids = Timeline._layer_ids(h._state['ids'],ds)
+    _,samples = CurveOptimization._scalar_keys(ds,ids,list(range(124)),.001)
+    return {str(key):values for key,values in samples.items()}
+
+
 def _fidelity_base():
     from .. import CurveOptimization as curves
     _idle()
     h._state['baseline']=curves._unbake_snapshot(_core.domain_scene())
+    h._state['vertices']=_skin_samples()
+    h._state['scalars']=_fidelity_scalars()
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
 
 
@@ -185,6 +213,9 @@ def _reduce(mode):
     result = Unbaking.reduce(**params,apply=True)
     h.record(mode, result)
     assert result['ok'] and result['remove']==plan['remove'] and result['removed_sections']>0
+    if mode=='editable':
+        assert result['layer_plans']==plan['layer_plans']
+        assert result['removed_sections']==plan['planned_sections']
     h._state['reduced_layout']=Keyframe.list_keys(details=True)
     return result['removed_sections']
 
@@ -210,6 +241,22 @@ def _fidelity_verify():
     result=curves._verify(baseline,expected,limits,0,123,s['plan']['protected'],s['plan']['guard_limits'])
     h.record('reopened_fidelity',result)
     assert result['ok'],result
+    import numpy as np
+    after = _skin_samples()
+    assert after.keys()==s['vertices'].keys()
+    assert all(v.shape==s['vertices'][k].shape for k,v in after.items())
+    peak = max(float(np.linalg.norm(v-s['vertices'][k],axis=2).max()) for k,v in after.items())
+    scalars = _fidelity_scalars()
+    assert scalars.keys()==s['scalars'].keys()
+    error = 0.
+    for key,curve in scalars.items():
+        for x,y in zip(curve,s['scalars'][key]):
+            assert type(x)==type(y) and (type(x)==float or x==y)
+            error = max(error,abs(x-y))
+    h.record('reopened_skin',dict(samples=sum(v.shape[0]*v.shape[1] for v in after.values()),
+             vertices_max=peak,scalar_max=error,scalar_channels=len(scalars)))
+    assert error<=s['plan']['limits']['scalar']
+    assert peak<=(.001 if s['plan']['mode']=='preserve' else .1)
     return h.compare('reopened_points')
 
 
@@ -263,7 +310,8 @@ def _stage(key):
         'verify':h.verify_workspace,'reset':lambda:_workspace('reset'),
         'stack_save':lambda:_workspace('stack_save'),'stack_change':lambda:_workspace('stack_change'),
         'stack_check':lambda:_workspace('stack_check'),
-        'rig':lambda:h.build()['matched']}
+        'quick_bind_prepare':h.quick_bind_prepare,'quick_bind_run':h.quick_bind_run,
+        'quick_bind_check':h.quick_bind_check,'rig':lambda:h.build()['matched']}
     operation=operations[key]
     if operation.__module__==audit.__name__:
         value=audit.trace(operation)
@@ -300,7 +348,14 @@ def step(token,stage,kind=None,clip=None):
     if stage=='menu_next':
         _idle()
         return actions.following()
-    h.guard()
+    if stage=='park' and h._state.get('import_tab')==_core.app().current_scene():
+        _idle()
+        h.import_guard()
+        Scene.activate(h._state['test'])
+    if stage in ('quick_bind_run','quick_bind_check'):
+        h.import_guard()
+    else:
+        h.guard()
     if _host.dialog():
         raise RuntimeError('Native dialog present')
     if stage=='park':

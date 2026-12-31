@@ -319,6 +319,51 @@ def _reduction_plan(frames, curves, limits, fixed, max_gap, preserve):
     return dict(keep=sorted(keep),remove=[f for f in frames if f not in keep],predicted=None)
 
 
+def _scalar_curves(samples,scalar):
+    return [('scalar', [[v] for v in values]) for values in samples.values()
+            if scalar and type(values[0])==float and min(values)!=max(values)]
+
+
+def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_gap):
+    # FK branches with no Point controls (e.g. fingers) inherit their parents'
+    # world motion. Fit the local keys without re-keying the motion of the wrist.
+    points = set(before.get('points',{}).get('tracks',{}))
+    joints = before.get('joints',{}).get('tracks',{})
+    local = {layer:sorted(objs.intersection(joints))
+             for layer,objs in objects.items() if objs.isdisjoint(points)}
+    if local:
+        fk = Sampling.capture(sorted(set().union(*local.values())),frames[0],frames[-1],
+                              space='local',channels=['position','rotation','scale'])['tracks']
+    plans = {}
+    # Point tracks share IK chains. Fit and write their spans together,
+    # including dependent joints and controls outside the target selection.
+    coupled = [layer for layer in objects if layer not in local]
+    if coupled:
+        curves = [(ch,values[frames[0]:frames[-1]+1]) for s in before.values()
+                  for t in s['tracks'].values() for ch,values in t['values'].items()]
+        for layer in coupled:
+            curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
+        body = _simplify(frames,curves,limits,fixed,max_gap)
+        plans.update((str(layer),dict(body,space='global')) for layer in coupled)
+    for layer,ids in local.items():
+        curves = [(ch,values) for k in ids for ch,values in fk[k]['values'].items()]
+        # Errors compound along a local rotation chain.
+        budget = dict(limits,rotation=limits['rotation']*.25,position=limits['position']*.25)
+        curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
+        plan = _simplify(frames,curves,budget,fixed,max_gap)
+        plans[str(layer)] = dict(plan,space='local')
+    # Top-level keep lists frames retained on *all* layers. A frame under
+    # remove loses at least one key. Consult layer_plans for exact intervals.
+    changed = set().union(*(p['remove'] for p in plans.values()))
+    predicted = {}
+    for p in plans.values():
+        for ch,v in p['predicted'].items():
+            predicted[ch] = max(predicted.get(ch,0.),v)
+    return dict(keep=[f for f in frames if f not in changed], remove=sorted(changed),
+                predicted=predicted, layer_plans=plans,
+                planned_sections=sum(len(p['remove']) for p in plans.values()))
+
+
 def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_gap, scalar, apply,
             mode=None):
     ds = _ready(first,last,layer_ids,apply)
@@ -343,24 +388,31 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
             _reduction_plan(frames,[],{},fixed,max_gap,True)
             return dict(mode=mode,tracks=0,retained_layers=retained,removed_sections=0,
                         keep=frames,remove=[],applied=False,status='unchanged')
-    pinned, samples = _scalar_keys(ds,ids,frames,scalar)
-    fixed.update(pinned)
-    before = _unbake_snapshot(ds) if mode is not None else _snapshot(ds)
-    objects = {str(o) for layer in ids for o in ds.layers_viewer().layer(layer).obj_ids}
-    curves = [(ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
-              if k in objects for ch,values in t['values'].items()]
-    sampled = set().union(*(s['tracks'] for group,s in before.items() if group!='meshes'))
-    for layer in ids:
-        if not sampled.intersection(str(o) for o in ds.layers_viewer().layer(layer).obj_ids):
-            raise ValueError('Require sampled joints or points on every track')
-    if scalar:
-        curves.extend(('scalar', [[v] for v in values]) for values in samples.values()
-                      if type(values[0])==float and min(values)!=max(values))
     if mode == 'editable':
-        # Project the entire rig, including driven joints on other layers.
-        curves.extend((ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
-                      if k not in objects for ch,values in t['values'].items())
-    plan = _reduction_plan(frames,curves,dict(limits,scalar=scalar),fixed,max_gap,mode=='preserve')
+        scalar_samples, samples = {}, {}
+        for layer in ids:
+            pinned, scalar_samples[layer] = _scalar_keys(ds,[layer],frames,scalar)
+            fixed.update(pinned)
+            samples.update(scalar_samples[layer])
+    else:
+        pinned, samples = _scalar_keys(ds,ids,frames,scalar)
+        fixed.update(pinned)
+    before = _unbake_snapshot(ds) if mode is not None else _snapshot(ds)
+    objects = {layer:{str(o) for o in ds.layers_viewer().layer(layer).obj_ids} for layer in ids}
+    sampled = set().union(*(s['tracks'] for group,s in before.items() if group!='meshes'))
+    if any(sampled.isdisjoint(objs) for objs in objects.values()):
+        raise ValueError('Require sampled joints or points on every track')
+    budget = dict(limits,scalar=scalar)
+    if mode == 'editable':
+        plan = _editable_plan(frames,before,objects,scalar_samples,budget,fixed,max_gap)
+        by_layer = plan['layer_plans']
+    else:
+        selected = set().union(*objects.values())
+        curves = [(ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
+                  if k in selected for ch,values in t['values'].items()]
+        curves.extend(_scalar_curves(samples,scalar))
+        plan = _reduction_plan(frames,curves,budget,fixed,max_gap,mode=='preserve')
+        by_layer = {str(layer):plan for layer in ids}
     info = dict(plan,tracks=len(ids),removed_sections=0)
     guard_limits = None
     if mode is not None:
@@ -376,10 +428,11 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
     patches = []
     for layer in ids:
         row = keys[str(layer)]
-        for f in plan['remove']:
+        layer_plan = by_layer[str(layer)]
+        for f in layer_plan['remove']:
             row['sections'].pop(str(f))
             row['frames'].remove(f)
-        for a,b in zip(plan['keep'],plan['keep'][1:]):
+        for a,b in zip(layer_plan['keep'],layer_plan['keep'][1:]):
             if b-a>1:
                 section = Keyframe._copy_section(ds.layers_viewer().layer(layer).section(a))
                 patches.append((layer,a,Keyframe._patch_section(section,dict(interpolation=interpolation))))
@@ -387,14 +440,14 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
     def change(model,update,su):
         le = model.layers_editor()
         for layer in ids:
-            for f in plan['remove']:
+            for f in by_layer[str(layer)]['remove']:
                 le.unset_section(f,layer)
         for layer,f,section in patches:
             le.set_section(section,f,layer)
     report = _commit('Reduce baked keys',change,ds,before,keys,limits,first,last,protected,
                      update=False,guard_limits=guard_limits)
     if report.get('layout_matched'):
-        info['removed_sections'] = len(ids)*len(plan['remove'])
+        info['removed_sections'] = sum(len(p['remove']) for p in by_layer.values())
     if report.get('applied'):
         try:
             peak = 0.

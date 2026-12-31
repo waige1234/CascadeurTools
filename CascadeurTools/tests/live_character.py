@@ -443,6 +443,133 @@ def quick_finish():
     return counts
 
 
+def _quick_samples():
+    """Read evaluated motion and copy native vertices before the next host edit."""
+    from .. import Sampling
+    import numpy as np
+    ds = _core.domain_scene()
+    bv,mv,lv = ds.behaviour_viewer(),ds.model_viewer(),ds.layers_viewer()
+    timeline = Timeline.info()
+    joints = {}
+    for space in ('local','global'):
+        sample = Sampling.capture(space=space,channels=['position','rotation','scale'])
+        # Quick Rig can rebuild channels. Align this known fixture by unique joint name.
+        named = {row['name']:row for row in sample['tracks'].values()}
+        if len(named)!=len(sample['tracks']) or not {'foot_l','foot_r'}<=named.keys():
+            raise AssertionError('Expected unique Backflip joints including both feet')
+        joints[space] = dict(sample,tracks=named)
+    layers,skin = {},{}
+    for bh in bv.get_behaviours('MeshObject'):
+        obj = bv.get_behaviour_owner(bh)
+        name = mv.get_object_name(obj)
+        if name in layers:
+            raise AssertionError('Duplicate mesh '+name)
+        layers[name] = lv.layer(lv.layer_id_by_obj_id(obj)).header.name
+        links = list(bv.get_behaviour_objects_range(bh,'linked_objects'))
+        if not links or links==[obj]:
+            continue  # Unskinned props can link to themselves on GLB import.
+        if any(bv.get_behaviour_by_name(o,'Joint').is_null() for o in links):
+            raise AssertionError('Unexpected mesh links on '+name)
+        calc = _core.csc().domain.calc_skinned_mesh
+        vertices = np.stack([np.array(calc(ds,obj,f).positions,dtype=float,copy=True)
+                             for f in joints['global']['frames']])
+        if vertices.ndim!=3 or vertices.shape[2]!=3 or not np.isfinite(vertices).all():
+            raise AssertionError('Invalid evaluated vertices on '+name)
+        skin[name] = vertices
+    return dict(timeline=timeline,joints=joints,layers=layers,skin=skin)
+
+
+def quick_bind_prepare():
+    """Import a fresh animated GLB and retain independent, pre-rig samples."""
+    from .. import FBX
+    guard()
+    if _state['kind']!='motion' or _state.get('import_tab') is not None:
+        raise RuntimeError('Start a fresh motion fixture')
+    path = _state['folder']/'rig_source.glb'
+    opts = dict(include_animation=True,fps=30.)
+    record('export',FBX.export_glb(path,opts))
+    _import(path,opts)
+    import_guard()
+    # A fresh GLB tab may default to playback 0..100 despite a longer take.
+    Timeline.set_range(0,Timeline.info()['frame_count']-1)
+    s = _quick_samples()
+    result = record('quick_bind_prepare',dict(timeline=s['timeline'],layers=s['layers'],
+                    joints=len(s['joints']['local']['tracks']),
+                    vertices={n:v.shape[1] for n,v in s['skin'].items()}))
+    if (result['joints']!=58 or s['timeline']['frame_count']!=124 or len(s['layers'])!=5
+            or len(s['skin'])!=3 or sum(result['vertices'].values())!=3484):
+        raise AssertionError(result)
+    _state['quick_bind'] = s
+    return result
+
+
+def quick_bind_run():
+    """Build the imported fixture without accepting hinge warnings."""
+    import_guard()
+    if 'quick_bind' not in _state or _state.get('quick_bind_started'):
+        raise RuntimeError('Expected a fresh prepared import')
+    path = _core.install_root()/'resources/autorig_templates/standard.qrigcasc'
+    plan = record('quick_bind_plan',Rigging.bind_plan(path=path))
+    assert len(plan['props'])==2 and len(plan['meshes'])==3
+    assert all(plan['hinges_bind'][leg]['safe'] and not plan['hinges_before'][leg]['safe']
+               for leg in ('calf_l','calf_r'))
+    _state['quick_bind_started'] = True
+    result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True))
+    if (result['status']!='completed' or result.get('warning')
+            or result['matched']!=45 or result['prototypes']!=45):
+        raise AssertionError(result)
+    return result
+
+
+def quick_bind_check():
+    """Independently compare all joints and posed vertices, then park on the fixture."""
+    from .. import AnimationDiff
+    import numpy as np
+    import_guard()
+    try:
+        before,after = _state['quick_bind'],_quick_samples()
+        rig = Rigging.status()
+        limits = dict(position=.1,scale=.0001)
+        report = dict(timeline=after['timeline'],layers=after['layers'],vertices={},feet={})
+        if (before['skin'].keys()!=after['skin'].keys() or before['layers'].keys()!=after['layers'].keys()
+                or any(before['skin'][k].shape!=v.shape for k,v in after['skin'].items())):
+            raise AssertionError(record('quick_bind_structure',report))
+        ok = (not rig['rig_mode'] and len(rig['rigs'])==1 and
+              all(after['timeline'][k]==before['timeline'][k]==expected
+                  for k,expected in [('first',0),('last',123),('frame_count',124)]) and
+              all(layer==('Torso' if name in after['skin'] else 'Props')
+                  for name,layer in after['layers'].items()))
+        for space in ('local','global'):
+            a,b = before['joints'][space],after['joints'][space]
+            if a['tracks'].keys()!=b['tracks'].keys() or a['frames']!=b['frames']:
+                raise AssertionError(record('quick_bind_structure',report))
+            metric = AnimationDiff._compare(a,b,rotation=.2 if space=='local' else .1,limit=1,**limits)
+            report[space] = metric
+            ok &= metric['ok']
+            report['feet'][space] = {}
+            for foot in ('foot_l','foot_r'):
+                pair = [dict(s,tracks={foot:s['tracks'][foot]}) for s in (a,b)]
+                metric = AnimationDiff._compare(*pair,rotation=.1 if space=='local' else .01,
+                                                limit=1,**limits)
+                report['feet'][space][foot] = metric['metrics']
+                ok &= metric['ok']
+        for name,current in after['skin'].items():
+            errors = np.linalg.norm(current-before['skin'][name],axis=2)
+            frame,vertex = np.unravel_index(errors.argmax(),errors.shape)
+            peak = float(errors.max())
+            report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=.1,
+                                            frame=int(frame),vertex=int(vertex))
+            ok &= peak<=.1
+        record('quick_bind_check',dict(report,ok=ok))
+        if not ok:
+            raise AssertionError('Quick Rig fidelity exceeded limits, inspect quick_bind_check')
+        return dict(ok=ok,vertices=max(v['max'] for v in report['vertices'].values()),
+                    feet={space:{name:m['rotation']['max'] for name,m in group.items()}
+                          for space,group in report['feet'].items()})
+    finally:
+        Scene.activate(_state['test'])
+
+
 def rename_biped():
     """Force inference on a copied GLB skeleton with mixed naming conventions."""
     import_guard()

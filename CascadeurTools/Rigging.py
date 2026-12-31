@@ -67,27 +67,36 @@ def _quick_data(path, content):
     return json.dumps(data, allow_nan=False), rows
 
 
-def _match_rows(rows, ds, objects=None):
+def _resolve_rows(rows, ds, objects=None):
     if objects is None:
         objects = Skeleton.objects(limit=len(ds.model_viewer().get_objects()) or 1, scene=ds)['items']
     by_id = {o['id']: o for o in objects}
-    paths = []
+    paths = {}
     for obj in objects:
         if 'Joint' not in obj['behaviours']:
             continue
-        names = []
+        names, seen = [], set()
+        key = obj['id']
         while obj is not None:
+            if obj['id'] in seen:
+                raise ValueError('Cyclic hierarchy')
+            seen.add(obj['id'])
             names.append(obj['name'])
             obj = by_id.get(obj['parent'])
-        paths.append(names[::-1])
-    missing, ambiguous = [], []
+        paths[key] = names[::-1]
+    missing, ambiguous, resolved = [], [], []
     for row in rows:
         target = [*row.get('Joint path', []), row['Joint name']]
-        count = sum(p[-len(target):] == target for p in paths)
-        if count != 1:
-            (missing if not count else ambiguous).append('/'.join(target))
-    return {'total': len(rows), 'matched': len(rows) - len(missing) - len(ambiguous),
-            'missing': missing, 'ambiguous': ambiguous}
+        matches = [k for k,p in paths.items() if p[-len(target):] == target]
+        if len(matches) != 1:
+            (missing if not matches else ambiguous).append('/'.join(target))
+        else:
+            resolved.append(matches[0])
+    return dict(total=len(rows), matched=len(resolved), missing=missing, ambiguous=ambiguous), resolved
+
+
+def _match_rows(rows, ds, objects=None):
+    return _resolve_rows(rows, ds, objects)[0]
 
 
 def match_template(path=None, content=None, scene=None):
@@ -111,16 +120,7 @@ def _hinge_warning(dialog):
     return len(lines)>1 and lines[-1]=='Proceed?' and all(re.fullmatch(pattern,s) for s in lines[:-1])
 
 
-def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None):
-    """Build an unrigged character; explicit opt-in only for known hinge warnings."""
-    from . import _host
-    if not isinstance(allow_hinge_warnings,bool):
-        raise ValueError('Expected boolean allow_hinge_warnings')
-    if create_autoposing is not None and not isinstance(create_autoposing,bool):
-        raise ValueError('Expected boolean create_autoposing')
-    before = status()
-    if before['rig_mode'] or before['rigs'] or not before['joint_count'] or _host.dialog():
-        raise ValueError('Requires an unrigged active skeleton with no pending dialog')
+def _source(path, content, overrides):
     source = 'explicit'
     if path is None and content is None:
         guess = infer_template(overrides)
@@ -130,14 +130,230 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
     elif overrides:
         raise ValueError('Use overrides only with inferred templates')
     encoded, rows = _quick_data(path,content)
-    match = match_template(content=encoded)
+    match, ids = _resolve_rows(rows,_core.domain_scene())
     if match['matched']!=len(rows):
         raise ValueError('Quick Rig joint path mismatch: '+str(match))
+    return source, encoded, rows, ids
+
+
+def _hinges(positions):
+    """Match the biped generator's Y-up signed hinge test (scene units)."""
+    import numpy as np
+    def unit(v):
+        length = np.linalg.norm(v)
+        if not np.isfinite(length) or length < 1e-7:
+            raise ValueError('Degenerate limb or shoulder direction')
+        return v / length
+    front = unit(np.cross([0,1,0],positions['arm_r']-positions['arm_l']))
+    result = {}
+    for side in ('_l','_r'):
+        for chain,sign in [(('thigh','calf','foot'),1),(('arm','forearm','hand'),-1)]:
+            a,b,c = [positions[name+side] for name in chain]
+            line = unit(c-a)
+            offset = b-a-line*((b-a)@line)
+            depth = float(sign*(offset@front))
+            result[chain[1]+side] = dict(depth=depth,safe=bool(np.linalg.norm(offset)<.2 or depth>0))
+    return result
+
+
+def _bind_matrices(inverse):
+    import numpy as np
+    arr = np.asarray(inverse,float)
+    if (arr.ndim!=3 or arr.shape[1:]!=(4,4) or not len(arr) or not np.isfinite(arr).all()
+            or not np.allclose(arr[:,3,:],[0,0,0,1],atol=1e-5)):
+        raise ValueError('Invalid inverse bind matrices')
+    rot = arr[:,:3,:3]
+    if (not np.allclose(rot.transpose(0,2,1)@rot,np.eye(3),atol=1e-4)
+            or np.any(np.linalg.det(rot)<=0)):
+        raise ValueError('Require rigid, non-reflected inverse binds')
+    return np.linalg.inv(arr)
+
+
+def _bind_plan(encoded,rows,ids):
+    from . import Sampling, Timeline, Pose
+    from common.math_operations import get_pos_rot_from_matrix
+    import numpy as np
+    data = json.loads(encoded)
+    if data['Document'][0].get('Title')!='Body' or not data.get('Settings',{}).get('Is create layers',True):
+        raise ValueError('Require a biped Body template with layer creation')
+    # The twist sections repeat Body slot names for different joints.
+    n = sum(len(s['Names']) for s in data['Document'][0]['Sections'])
+    slots = {r['Bone name']:k for r,k in zip(rows[:n],ids)}
+    required = {a+'_'+s for a in ('arm','forearm','hand','thigh','calf','foot') for s in 'lr'}
+    if not required<=slots.keys() or len(slots)!=n or len(set(slots.values()))!=n:
+        raise ValueError('Need distinct, complete left and right limb assignments')
+    ds = _core.domain_scene()
+    bv,lv = ds.behaviour_viewer(), ds.layers_viewer()
+    joints = {bv.get_behaviour_owner(b) for b in bv.get_behaviours('Joint')}
+    def parent(o):
+        b = bv.get_behaviour_by_name(o,'Basic')
+        return None if b.is_null() else bv.get_behaviour_object(b,'parent')
+    if sum(parent(o) not in joints for o in joints)!=1:
+        raise ValueError('Bind pose requires one connected joint hierarchy')
+    layers = {lv.layer_id_by_obj_id(o) for o in joints}
+    Timeline._layer_ids(layers,ds,writable=True)
+    meshes,props,candidates = [],[],[]
+    for b in bv.get_behaviours('MeshObject'):
+        obj = bv.get_behaviour_owner(b)
+        links = list(bv.get_behaviour_objects_range(b,'linked_objects'))
+        if not links or links==[obj]:
+            p = parent(obj)
+            if (p is None or p.is_null()) and lv.layer_id_by_obj_id(obj) in layers:
+                if not bv.get_behaviour_by_name(obj,'ManipulatorLocker').is_null():
+                    raise ValueError('Separate locked props before rigging')
+                props.append(str(obj))
+            continue
+        if not set(links)<=joints or len(set(links))!=len(links):
+            raise ValueError('Expected unique joint links on a single character')
+        meshes.append(str(obj))
+        if set(ids)<=set(map(str,links)):
+            candidates.append((len(links),str(obj),links,b))
+    if not candidates:
+        raise ValueError('Need one primary skin covering every template joint')
+    candidates.sort(key=lambda x:-x[0])
+    if len(candidates)>1 and candidates[0][0]==candidates[1][0]:
+        raise ValueError('Ambiguous primary skin')
+    count,primary,links,beh = candidates[0]
+    dep = bv.get_behaviour_asset(beh,'mesh_dependency')
+    if dep.is_null():
+        raise ValueError('Missing mesh dependency')
+    matrices = _bind_matrices(ds.assets_manager().at(dep).inverse_bind_matrices())
+    if len(matrices)!=count:
+        raise ValueError('Incomplete inverse binds')
+    reference = dict(zip(map(str,links),matrices))
+    after = _hinges({s:reference[k][:3,3] for s,k in slots.items()})
+    if not all(r['safe'] for r in after.values()):
+        raise ValueError('Unsafe rest-pose hinge: '+str(after))
+    first = Sampling.capture(list(slots.values()),frames=[0],space='global',channels=['position'])
+    try:
+        before = _hinges({s:np.array(first['tracks'][k]['values']['position'][0]) for s,k in slots.items()})
+    except ValueError:
+        before = None  # Even a degenerate first frame can have a usable skin.
+    props_base = None
+    if props:
+        if any(lv.layer(i).header.name=='Props' for i in lv.all_layer_ids()):
+            raise ValueError('Separate props explicitly, Props already exists')
+        props_base = Sampling.capture(props,space='global',channels=['position','rotation','scale'])
+        if any(v!=curve[0] for t in props_base['tracks'].values()
+               for curve in t['values'].values() for v in curve):
+            raise ValueError('Separate animated props before rigging')
+    transforms = []
+    for k,m in reference.items():
+        p,r = get_pos_rot_from_matrix(m)
+        transforms.append(dict(object=k,space='global',position=_core.jsonable(p),rotation=Pose._quaternion(r)))
+    plan = dict(primary=primary,bind_joints=count,meshes=meshes,props=props,
+                hinges_before=before,hinges_bind=after,feet=[slots['foot_l'],slots['foot_r']])
+    return plan,transforms,props_base
+
+
+def bind_plan(path=None, content=None, overrides=None):
+    """Preview biped skin, hinge directions and static props for use_bind_pose=True."""
+    before = status()
+    if before['rig_mode'] or before['rigs'] or not before['joint_count']:
+        raise ValueError('Requires an unrigged skeleton')
+    source,encoded,rows,ids = _source(path,content,overrides)
+    return dict(_bind_plan(encoded,rows,ids)[0],source=source,matched=len(ids))
+
+
+def _prepare_bind(encoded,rows,ids):
+    from . import AnimationDiff, Sampling, Timeline
+    ds = _core.domain_scene()
+    if _core.csc().additive_layers.get_manager(ds).get_stacked_layers_count() or Timeline.playback()['playing']:
+        raise ValueError('Stop playback and merge additive layers first')
+    plan,spec,props = _bind_plan(encoded,rows,ids)
+    baseline = {space:Sampling.capture(space=space,channels=['position','rotation','scale'])
+                for space in ('global','local')}
+    context = dict(plan=plan,spec=spec,props=props,baseline=baseline,timeline=Timeline.info())
+    if props:
+        lv = ds.layers_viewer()
+        objects = Skeleton.resolve_many(plan['props'],ds)
+        created = []
+        def separate(model,update,su):
+            target = model.layers_editor().create_layer('Props',lv.root_id(),None)
+            created.append(str(target))
+            model.move_obj_ids_in_layers(objects,target)
+        _core.edit('Separate static props before Quick Rig',separate,ds)
+        plan['props_layer'] = created[0]
+        if (any(str(lv.layer_id_by_obj_id(o))!=created[0] for o in objects)
+                or not AnimationDiff.check(props,position=0,rotation=0,scale=0)['ok']):
+            raise RuntimeError('Prop separation changed transforms or membership. Inspect before continuing')
+    return context
+
+
+def _set_reference(context):
+    # enter() has already preserved the original animation in RiggingModeTool.
+    # Set only its temporary reference pose, leaving the stored take intact.
+    from . import Pose, Sampling, AnimationDiff
+    spec = context['spec']
+    Pose.set_transforms(spec,0)
+    pose = Sampling.capture([r['object'] for r in spec],frames=[0],space='global',
+                            channels=['position','rotation'])
+    for row in spec:
+        values = pose['tracks'][row['object']]['values']
+        if any(AnimationDiff._distance(c,v[0],row[c])>.001 for c,v in values.items()):
+            raise RuntimeError('Bind reference did not evaluate as requested. Inspect rig mode')
+
+
+def _verify_bind(context):
+    from . import AnimationDiff, Sampling, Timeline, _state
+    timeline = context['timeline']
+    if Timeline.info()['frame_count']!=timeline['frame_count']:
+        raise ValueError('Animation length changed')
+    fields = ('first','last','visible_first','visible_last')
+    if any(Timeline.info()[k]!=timeline[k] for k in fields):
+        _state._restore_bounds(timeline)
+    current = Timeline.info()
+    ok = all(current[k]==timeline[k] for k in (*fields,'frame'))
+    plan = context['plan']
+    lv = _core.domain_scene().layers_viewer()
+    layers = {k:lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in plan['meshes']+plan['props']}
+    torso = {lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in context['baseline']['local']['tracks']}
+    ok &= all(layers[k] in torso for k in plan['meshes'])
+    if context['props']:
+        ok &= all(str(layers[k])==plan['props_layer'] and layers[k] not in torso for k in plan['props'])
+        ok &= AnimationDiff.check(context['props'],position=0,rotation=0,scale=0)['ok']
+    report = dict(plan,timeline=current,layers={k:lv.layer(i).header.name for k,i in layers.items()})
+    for space,base in context['baseline'].items():
+        after = Sampling.capture(space=space,channels=base['channels'])
+        # A generated rig may replace data channels. Require identical objects,
+        # parent links and frame indices, then compare values by persistent ID.
+        if (base['tracks'].keys()!=after['tracks'].keys() or base['frames']!=after['frames']
+                or any(r['parent']!=after['tracks'][k]['parent'] or r['name']!=after['tracks'][k]['name']
+                       for k,r in base['tracks'].items())):
+            raise ValueError('Changed joint identity or parent')
+        def measure(left,right,rotation):
+            return AnimationDiff._compare(left,right,position=.1,rotation=rotation,scale=.0001,limit=1)
+        full = measure(base,after,.2 if space=='local' else .1)
+        feet = measure(*(Sampling._subset(s,plan['feet'],None) for s in (base,after)),
+                       rotation=.1 if space=='local' else .01)
+        ok &= full['ok'] and feet['ok']
+        report[space] = dict(joints=full['metrics'],feet=feet['metrics'])
+    return dict(report,ok=ok)
+
+
+def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None,
+             use_bind_pose=False):
+    """Build a rig, optionally using a skinned biped's rest pose and checking its motion."""
+    from . import _host
+    if not isinstance(allow_hinge_warnings,bool):
+        raise ValueError('Expected boolean allow_hinge_warnings')
+    if create_autoposing is not None and not isinstance(create_autoposing,bool):
+        raise ValueError('Expected boolean create_autoposing')
+    before = status()
+    if before['rig_mode'] or before['rigs'] or not before['joint_count'] or _host.dialog():
+        raise ValueError('Requires an unrigged active skeleton with no pending dialog')
+    if type(use_bind_pose) is not bool:
+        raise ValueError('Expected boolean use_bind_pose')
+    source,encoded,rows,ids = _source(path,content,overrides)
+    if use_bind_pose:
+        context = _prepare_bind(encoded,rows,ids)
     enter()
+    if use_bind_pose:
+        _set_reference(context)
     create_from_template(content=encoded)
     dialog = _host.dialog()
     if dialog:
-        if not allow_hinge_warnings or not _hinge_warning(dialog):
+        if use_bind_pose or not allow_hinge_warnings or not _hinge_warning(dialog):
             return dict(status='blocked',dialog=dialog,source=source,rig_mode=True)
         _host.respond(dialog,'Continue')
     count = status()['prototype_count']
@@ -148,8 +364,16 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
     observed = finish()
     if len(observed['rigs'])!=1 or observed['joint_count']!=before['joint_count']:
         raise RuntimeError('Final rig or joint count mismatch')
-    return dict(status='completed',source=source,prototypes=count,matched=len(rows),
-                warning=dialog[0] if dialog else None,observed=observed)
+    result = dict(status='completed',source=source,prototypes=count,matched=len(rows),
+                  warning=dialog[0] if dialog else None,observed=observed)
+    if use_bind_pose:
+        try:
+            result['bind'] = _verify_bind(context)
+            if not result['bind']['ok']:
+                result.update(status='partial',applied=True)
+        except Exception as exc:
+            result.update(status='partial',applied=True,error=str(exc))
+    return result
 
 
 def load_template(path=None, content=None, scene=None):
