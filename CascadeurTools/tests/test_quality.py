@@ -115,6 +115,52 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_preserve_labels_and_max_gap(self):
+        r = C._reduction_plan(list(range(2,14)), [], {}, {2,7,13}, 3, True)
+        self.assertEqual(r['keep'], [2,5,7,10,13])
+        self.assertEqual(r['remove'], [3,4,6,8,9,11,12])
+        self.assertIsNone(r['predicted'])
+        for gap in (False,0,1.5):
+            with self.assertRaises(ValueError):
+                C._reduction_plan([1,2,3],[],{}, {1,3},gap,True)
+
+    def test_editable_uses_worst_sample(self):
+        curves = [('position', [[0],[0],[2],[0],[0]])]
+        r = C._reduction_plan(list(range(5)),curves,dict(position=.1),{0,4},None,False)
+        self.assertIn(2, r['keep'])
+        self.assertIsNotNone(r['predicted'])
+
+    def test_unbake_requires_idle(self):
+        with patch.object(ct.Jobs,'active',return_value={'job_id':'pending'}), patch.object(C,'_reduce') as edit:
+            with self.assertRaises(RuntimeError):
+                ct.Unbaking.reduce(['hand'],0,4)
+            with self.assertRaises(ValueError):
+                ct.Unbaking.reduce(['hand'],0,4,mode='full')
+            edit.assert_not_called()
+
+    def test_unbake_default_limits_and_preview(self):
+        with patch.object(ct.Jobs,'active',return_value=None), patch.object(ct.Unbaking._host,'dialog',return_value=None), \
+                patch.object(C,'_reduce') as reduce:
+            for mode, limits in [('preserve',(.001,.001)), ('editable',(.05,.1))]:
+                ct.Unbaking.reduce(['hand'],0,4,mode=mode)
+                self.assertEqual(reduce.call_args.args[3:5],limits)
+                self.assertEqual(reduce.call_args.args[-2:],(False,mode))
+
+    def test_verify_rejects_changed_population(self):
+        a = sample([0,1,2])
+        with patch.object(C,'_keys',return_value={}),patch.object(C._core,'domain_scene'), \
+                patch.object(C,'_unbake_snapshot',return_value=dict(points=a)):
+            with self.assertRaisesRegex(ValueError,'population'):
+                C._verify(dict(joints=a),{},dict(position=.1),0,2,[],dict(position=.001))
+
+    def test_protected_tolerance_is_stricter(self):
+        a,b = sample([0,1,2]),sample([0,1.002,2])
+        with patch.object(C,'_keys',return_value={}),patch.object(C._core,'domain_scene'), \
+                patch.object(C,'_unbake_snapshot',return_value=dict(joints=b)):
+            result=C._verify(dict(joints=a),{},dict(position=.1),0,2,[1],dict(position=.001))
+            self.assertTrue(result['observed']['joints']['ok'])
+            self.assertFalse(result['ok'])
+
     def test_filter(self):
         a=sample([0,0,10,0,0],[0,0,90,0,0])
         base=copy.deepcopy(a)

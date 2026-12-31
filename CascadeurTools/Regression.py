@@ -61,6 +61,9 @@ CASES = {
     'physics': [('motion','controls prepare physics poll verify_physics')],
     'keys': [('motion','keys curves')],
     'unbaking': [('motion','bake unbake poll verify_bake')],
+    'placement': [('motion','place_hand poll place_verify place_restored')],
+    'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
+                 for mode in ('preserve','editable')],
     'rig': [('rig','rig')],
 }
 

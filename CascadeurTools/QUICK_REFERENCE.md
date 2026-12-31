@@ -122,6 +122,7 @@
 - `Pose.save_character(path, rig=None, frame=None, overwrite=False, scene=None)` — Write a full JSON pose. Use load_character for the same persisted rig.
 - `Pose.set_transform(reference, position=None, rotation=None, scale=None, euler=None, frame=None, space='global', scene=None, scale_space='local')` — Set position/rotation in space; scale in scale_space='local' only.
 - `Pose.set_transforms(transforms, frame=None, scene=None)` — Apply [{object,space,position?,rotation?,scale?,euler?}] in one undo step.
+- `Pose.place_point(reference, target, frame=None, *, tolerance=0.0001, passes=12, apply=False)` — 预览或在单次撤销事务中迭代定位已打键的人物 Point，返回最终世界坐标及残差。
 - `Pose.translate(references, offset, frame=None, space='global', scene=None)` — Offset several objects' positions in one edit.
 - `Pose.write_data(reference, behaviour, property_name, value, frame=None, scene=None)` — Write a bound data channel with native-type/storage validation.
 
@@ -235,6 +236,7 @@
 - `Unbaking.configure(interpolation_difference=None, fingers_difference=None, ik_preference=None, clamp_preference=None)` — 写入并回读，后三项为应用偏好。
 
 - `Unbaking.settings(scene=None)` — 读取反烘焙误差、手指误差、IK 偏好和插值偏好。
+- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False)` — 预览或减键，保留固定采样或拟合可编辑线性区间，写后核验整段。
 
 ## Jobs
 

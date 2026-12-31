@@ -9,7 +9,7 @@ from . import Checkpoint as C, Scene, Workflow, _core, _state
 
 # Only explicit, scene-local stage operations. No nested dispatch or file loads.
 _WRITE = frozenset("""
-Pose.translate Pose.set_transform Pose.set_transforms Pose.restore_character Pose.apply
+Pose.translate Pose.set_transform Pose.set_transforms Pose.restore_character Pose.apply Pose.place_point
 Timeline.extend Keyframe.insert Keyframe.remove Keyframe.configure Keyframe.bake
 Keyframe.set_interpolation Keyframe.edit_sections Keyframe.reset_tangents
 Animation.copy_frames Animation.move_frames Animation.cycle
@@ -45,8 +45,8 @@ def _plan(stages):
                     data = args.get(key)
                     if data is not None and (not isinstance(data, dict) or '$ref' in data):
                         raise ValueError('Embed the retarget clip and map as JSON objects')
-            if op in _WRITE and op.split('.')[0] in (
-                    'IK', 'FootIK', 'AdvancedRetarget', 'CurveOptimization') and args.get('apply') is not True:
+            if (op == 'Pose.place_point' or op in _WRITE and op.split('.')[0] in (
+                    'IK', 'FootIK', 'AdvancedRetarget', 'CurveOptimization')) and args.get('apply') is not True:
                 raise ValueError('Solver stages require explicit apply=True')
             if op in _WRITE and op.startswith(('Pose.', 'IK.')) and args.get('frame') is None:
                 raise ValueError('Use an explicit frame for pose and IK writes')

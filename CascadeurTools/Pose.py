@@ -148,12 +148,16 @@ def get_transform(reference, frame=None, space='global', scene=None):
     return result
 
 
-def check_position(reference, target, frame=None, space='global', tolerance=0.0001, scene=None):
-    """Read the evaluated position and check Euclidean distance in scene units without writing."""
+def _position_goal(target, tolerance):
     if (type(tolerance) not in (int, float) or not math.isfinite(tolerance) or tolerance < 0
             or not isinstance(target, (list, tuple)) or len(target) != 3
             or any(type(x) not in (int, float) or not math.isfinite(x) for x in target)):
         raise ValueError('Expected three finite coordinates and a nonnegative finite tolerance')
+
+
+def check_position(reference, target, frame=None, space='global', tolerance=0.0001, scene=None):
+    """Read the evaluated position and check Euclidean distance in scene units without writing."""
+    _position_goal(target, tolerance)
     row = get_transform(reference, frame, space, scene)
     position = row.get('position')
     if position is None or len(position) != 3 or not all(map(math.isfinite, position)):
@@ -164,6 +168,50 @@ def check_position(reference, target, frame=None, space='global', tolerance=0.00
     matched = distance <= tolerance
     return dict(ok=matched, matched=matched, id=row['id'], frame=row['frame'], space=row['space'],
                 target=list(target), observed=position, distance=distance, tolerance=tolerance)
+
+
+def place_point(reference, target, frame=None, *, tolerance=0.0001, passes=12, apply=False):
+    """Preview or place a keyed rig Point at world XYZ with bounded updates in one undo step.
+
+    Only the designated Point is driven. The rig can move other controls. A partial
+    receipt may involve a write or a failed check. Inspect before any further edit.
+    """
+    from . import IK, IKConstraints, Workflow
+    _position_goal(target, tolerance)
+    if type(apply) is not bool or type(passes) is not int or not 1 <= passes <= 12:
+        raise ValueError('Use boolean apply and 1 to 12 passes')
+    if IKConstraints.status()['active'] or (Workflow.active() and not Workflow._advancing):
+        raise RuntimeError('Finish the active IK or workflow before editing points')
+    goal = IK.g.vector(target)
+    pose = IK._Pose(frame)
+    point = pose.point(reference)
+    before = IK.g.norm(pose.initial[point] - goal)
+    plan = dict(id=str(point), name=pose.names[point], frame=pose.frame, space='global',
+                target=list(target), tolerance=tolerance, max_passes=passes, before=before)
+    if not apply or before <= tolerance:
+        pose._check_write([point])
+        info = dict(plan, applied=False, passes=0, distance=before, observed=pose.initial[point].tolist())
+        if not apply:
+            return dict(info, status='preview', already_matched=before <= tolerance)
+        return dict(info, status='unchanged', matched=True, ok=True)
+    try:
+        report = pose.finish('place_point', {point: goal},
+                             lambda state: {'distance': IK.g.norm(state[point] - goal)},
+                             True, tolerance, passes=passes)
+    except _core.ModifyError as exc:
+        return dict(plan, status='partial', applied=None, matched=False, ok=False, error=str(exc))
+    except _core.CapabilityError:
+        raise
+    except _core.CascadeurError as exc:
+        return dict(plan, status='partial', applied=True, matched=False, ok=False, error=str(exc))
+    try:
+        check = check_position(point, target, pose.frame, tolerance=tolerance, scene=pose.ds)
+    except Exception as exc:
+        return dict(plan, status='partial', applied=True, matched=False, ok=False,
+                    passes=report['passes'], error=str(exc))
+    ok = check['matched'] and report['within_tolerance']
+    return dict(plan, status='matched' if ok else 'partial', applied=True, ok=ok, matched=ok,
+                passes=report['passes'], distance=check['distance'], observed=check['observed'])
 
 
 def set_transform(reference, position=None, rotation=None, scale=None, euler=None,

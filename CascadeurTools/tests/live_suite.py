@@ -134,6 +134,85 @@ def _request_verify():
     return h.record('request_verify', result)
 
 
+def _place_hand():
+    from .. import Pose, Keyframe
+    _idle()
+    hand = 'hand_MainPoint_l'
+    initial = Pose.get_transform(hand, frame=0)['position']
+    target = [initial[0]+.5, *initial[1:]]
+    args = dict(reference=hand, frame=0, target=target)
+    h._state.update(initial=initial, target=args, hand_keys=Keyframe.list_keys(details=True))
+    preview = Pose.place_point(**args)
+    assert not preview['applied'] and preview['status']=='preview'
+    job = Jobs.submit('Pose.place_point', [dict(op='Pose.check_position', args=args,
+                      path=['matched'], equals=True)], dict(args,apply=True), stable=2, timeout=300)
+    assert job['status']=='pending' and job['dispatch']['matched'], job
+    h._state['job_id']=job['job_id']
+    return h.record('place_hand', job)
+
+
+def _place_verify():
+    from .. import Pose
+    _idle()
+    assert Jobs.status(h._state['job_id'])['consecutive']==2
+    args = h._state['target']
+    unchanged = Pose.place_point(**args, apply=True)
+    assert unchanged['status']=='unchanged' and not unchanged['applied']
+    return h.record('place_undo',Scene.undo())
+
+
+def _place_restored():
+    from .. import Pose, Keyframe
+    args = dict(h._state['target'],target=h._state['initial'])
+    check = Pose.check_position(**args)
+    assert check['matched'] and Jobs._same_keys(h._state['hand_keys'],Keyframe.list_keys(details=True))
+    return h.record('place_restored', check)
+
+
+def _fidelity_base():
+    from .. import CurveOptimization as curves
+    _idle()
+    h._state['baseline']=curves._unbake_snapshot(_core.domain_scene())
+    return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
+
+
+def _reduce(mode):
+    from .. import Unbaking, Keyframe
+    params = dict(layer_ids=h._state['ids'], first=0, last=123, mode=mode)
+    plan = Unbaking.reduce(**params)
+    assert plan['status']=='preview' and not plan['applied']
+    h._state['plan']=plan
+    result = Unbaking.reduce(**params,apply=True)
+    h.record(mode, result)
+    assert result['ok'] and result['remove']==plan['remove'] and result['removed_sections']>0
+    h._state['reduced_layout']=Keyframe.list_keys(details=True)
+    return result['removed_sections']
+
+
+def _fidelity_save():
+    _idle()
+    result=Scene.save_as((h._state['folder']/'saved.casc').as_posix())
+    assert result['status']=='saved'
+    return h.record('fidelity_save',result)
+
+
+def _fidelity_verify():
+    from .. import CurveOptimization as curves, Sampling
+    _idle()
+    s=h._state
+    assert h.Path(s['test'].get_path_name()).resolve()==(s['folder']/'saved.casc').resolve()
+    # Saving and reopening a known fixture changes the path and possibly tab
+    # index. Rebind only this hint, retaining all object, parent and channel IDs.
+    baseline={k:dict(v,source=Sampling._source(_core.domain_scene()))
+              for k,v in s['baseline'].items()}
+    expected={r['layer_id']:r for r in s['reduced_layout']}
+    limits={k:s['plan']['limits'][k] for k in ('position','rotation','scale')}
+    result=curves._verify(baseline,expected,limits,0,123,s['plan']['protected'],s['plan']['guard_limits'])
+    h.record('reopened_fidelity',result)
+    assert result['ok'],result
+    return h.compare('reopened_points')
+
+
 def _unbaked():
     result = h.compare('unbaking')
     assert result['keys'][0]>result['keys'][1]>0
@@ -169,6 +248,9 @@ def _stage(key):
         **{k:getattr(audit,k) for k in 'inventory native groups layouts display toolbar options sections mirror reverse constraints create point_drivers'.split()},
         'dispatch':_job_start, 'poll':_poll, 'negative':_negative, 'timeout':_timeout,
         'request_checks':_requests, 'request_job':_request_job, 'request_verify':_request_verify,
+        'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
+        'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
+        'fidelity_save':_fidelity_save,'fidelity_open':h.reopen_saved,'fidelity_verify':_fidelity_verify,
         'controllers':precision.controls,'pose':precision.full_pose,'verify_pose':precision.verify,
         'animation_setup':animation.setup,'editing':animation.editing,'tweens':animation.tweens,
         'keys':advanced.keys,'curves':advanced.curves,'controls':physics.controls,

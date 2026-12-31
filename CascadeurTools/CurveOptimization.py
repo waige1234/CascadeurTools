@@ -132,13 +132,16 @@ def _keys():
     return {r['layer_id']:r for r in Keyframe.list_keys(details=True)}
 
 
-def _layers_safe(ds, ids, keys, frames):
+def _layers_safe(ds, ids, keys, frames, *, unbake=False):
+    labels = set()
     for layer in ids:
         sections = keys[str(layer)]['sections']
         baseline = sections[str(frames[0])]
         for f in frames:
             s = sections[str(f)]
-            if (s['label'] is not None or s['description'] or s['tangents'] != 'Continuous'
+            if unbake and s['label'] is not None:
+                labels.add(f)
+            if ((not unbake and s['label'] is not None) or s['description'] or s['tangents'] != 'Continuous'
                     or any(abs(s[k]-1/3)>1e-5 for k in ('left_weight_velocity','right_weight_velocity'))
                     or any(s[k] != 'Free' for k in ('key_fixation','interval_fixation'))
                     or s['key_ik_fk'] != baseline['key_ik_fk'] or s['interval_ik_fk'] != baseline['interval_ik_fk']
@@ -147,9 +150,15 @@ def _layers_safe(ds, ids, keys, frames):
         bv = ds.behaviour_viewer()
         for obj in ds.layers_viewer().layer(layer).obj_ids:
             if not bv.get_behaviour_by_name(obj,'ManipulatorLocker').is_null():
+                # Unbaking separately requires every mesh transform to be constant
+                # before the edit and identical afterwards, without unlocking it.
+                if (unbake and ds.model_viewer().get_object_type_name(obj)=='Mesh Object'
+                        and all(bv.get_behaviour_by_name(obj,b).is_null() for b in ('Joint','Point'))):
+                    continue
                 for f in frames:
                     if any(any(flags or []) for flags in Controller.locks(obj,f,ds).values()):
                         raise ValueError('Locked transform on target track')
+    return labels
 
 
 def _snapshot(ds):
@@ -166,16 +175,33 @@ def _snapshot(ds):
     return result
 
 
-def _verify(before, expected, limits, first, last, protected):
+def _unbake_snapshot(ds):
+    result = _snapshot(ds)
+    mv = ds.model_viewer()
+    meshes = [str(o) for o in mv.get_objects() if mv.get_object_type_name(o)=='Mesh Object']
+    if meshes:
+        sample = Sampling.capture(meshes,space='global',channels=['position','rotation','scale'])
+        for track in sample['tracks'].values():
+            if any(any(v != values[0] for v in values) for values in track['values'].values()):
+                raise ValueError('Require stationary mesh transforms for unbaking')
+        result['meshes'] = sample
+    return result
+
+
+def _verify(before, expected, limits, first, last, protected, guard_limits=None):
     errors = {}
     ok = layout = _keys() == expected
+    current = _unbake_snapshot(_core.domain_scene()) if guard_limits is not None else None
+    if current is not None and current.keys() != before.keys():
+        raise ValueError('Joint or Point population changed')
     for kind,base in before.items():
-        after = Sampling.resample(base)
-        report = D.compare(base,after,limit=3,**limits)
+        after = current[kind] if current is not None else Sampling.resample(base)
+        thresholds = dict(position=0.,rotation=0.,scale=0.) if kind=='meshes' else limits
+        report = D.compare(base,after,limit=3,**thresholds)
         outside = [f for f in base['frames'] if f<=first or f>=last or f in protected]
         if outside:
             guard = D.compare(Sampling._subset(base,None,outside),
-                              Sampling._subset(after,None,outside),limit=2)
+                              Sampling._subset(after,None,outside),limit=2,**(guard_limits or {}))
             errors[kind+'_protected'] = guard
             if not guard['ok']:
                 ok = False
@@ -185,13 +211,13 @@ def _verify(before, expected, limits, first, last, protected):
                 layout_matched=layout,observed=errors)
 
 
-def _commit(label,change,ds,before,expected,limits,first,last,protected,update=True):
+def _commit(label,change,ds,before,expected,limits,first,last,protected,update=True,guard_limits=None):
     try:
         _core.edit(label,change,ds,update=update)
     except Exception as exc:
         return dict(ok=False,status='partial',applied=None,error=str(exc))
     try:
-        return _verify(before,expected,limits,first,last,set(protected or ()))
+        return _verify(before,expected,limits,first,last,set(protected or ()),guard_limits)
     except Exception as exc:
         return dict(ok=False,status='partial',applied=True,error=str(exc))
 
@@ -278,33 +304,75 @@ def _scalar_keys(ds,ids,frames,scalar):
 def reduce_keys(layer_ids, first, last, *, position=0.1, rotation=1., scale=0.001,
                 protected=None, max_gap=None, scalar=0., apply=False):
     """Preview or reduce baked tracks together. Verify actual whole-clip joints, points and key layout."""
+    return _reduce(layer_ids, first, last, position, rotation, scale, protected, max_gap, scalar, apply)
+
+
+def _reduction_plan(frames, curves, limits, fixed, max_gap, preserve):
+    if not preserve:
+        return _simplify(frames, curves, limits, fixed, max_gap)
+    if max_gap is not None and (type(max_gap) is not int or max_gap < 1):
+        raise ValueError('max_gap must be a positive integer')
+    keep = set(fixed)
+    if max_gap:
+        for a,b in zip(sorted(fixed),sorted(fixed)[1:]):
+            keep.update(range(a+max_gap,b,max_gap))
+    return dict(keep=sorted(keep),remove=[f for f in frames if f not in keep],predicted=None)
+
+
+def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_gap, scalar, apply,
+            mode=None):
     ds = _ready(first,last,layer_ids,apply)
     ids = _layers(ds,layer_ids,first,last)
     frames = list(range(first,last+1))
     keys = _keys()
-    _layers_safe(ds,ids,keys,frames)
+    labels = _layers_safe(ds,ids,keys,frames,unbake=mode is not None)
     limits = _limits(position,rotation,scale)
     fixed = _protect(frames,protected)
+    fixed.update(labels)
     scalar = Q._number(scalar)
+    # A LimbDirection is recomputed even on retained keys when its interval
+    # changes. Keep these tracks baked in preserve mode and still verify them.
+    retained = []
+    if mode == 'preserve':
+        bv,lv = ds.behaviour_viewer(),ds.layers_viewer()
+        sensitive = {lv.layer_id_by_obj_id(bv.get_behaviour_owner(b))
+                     for b in bv.get_behaviours('LimbDirection')}
+        retained = [str(i) for i in ids if i in sensitive]
+        ids = [i for i in ids if i not in sensitive]
+        if not ids:
+            _reduction_plan(frames,[],{},fixed,max_gap,True)
+            return dict(mode=mode,tracks=0,retained_layers=retained,removed_sections=0,
+                        keep=frames,remove=[],applied=False,status='unchanged')
     pinned, samples = _scalar_keys(ds,ids,frames,scalar)
     fixed.update(pinned)
-    before = _snapshot(ds)
+    before = _unbake_snapshot(ds) if mode is not None else _snapshot(ds)
     objects = {str(o) for layer in ids for o in ds.layers_viewer().layer(layer).obj_ids}
     curves = [(ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
               if k in objects for ch,values in t['values'].items()]
-    sampled = set().union(*(s['tracks'] for s in before.values()))
+    sampled = set().union(*(s['tracks'] for group,s in before.items() if group!='meshes'))
     for layer in ids:
         if not sampled.intersection(str(o) for o in ds.layers_viewer().layer(layer).obj_ids):
             raise ValueError('Require sampled joints or points on every track')
     if scalar:
         curves.extend(('scalar', [[v] for v in values]) for values in samples.values()
                       if type(values[0])==float and min(values)!=max(values))
-    plan = _simplify(frames,curves,dict(limits,scalar=scalar),fixed,max_gap)
+    if mode == 'editable':
+        # Project the entire rig, including driven joints on other layers.
+        curves.extend((ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
+                      if k not in objects for ch,values in t['values'].items())
+    plan = _reduction_plan(frames,curves,dict(limits,scalar=scalar),fixed,max_gap,mode=='preserve')
     info = dict(plan,tracks=len(ids),removed_sections=0)
+    guard_limits = None
+    if mode is not None:
+        guard_limits = {k:min(v,.001) for k,v in limits.items()}
+        protected = sorted(fixed)
+        info.update(mode=mode,protected=protected,retained_layers=retained,limits=dict(limits,scalar=scalar),
+                    guard_limits=guard_limits,interpolation='FIXED' if mode=='preserve' else 'LINEAR')
     if not apply or not plan['remove']:
         return dict(info,status='preview' if plan['remove'] else 'unchanged',applied=False)
-    # Adjacent baked keys use STEP. Only the new gaps need LINEAR spans.
-    linear = _core.csc().layers.layer.Interpolation.LINEAR
+    # Adjacent keys stay untouched. FIXED keeps the evaluated samples in the gap.
+    api = _core.csc().layers.layer.Interpolation
+    interpolation = api.FIXED if mode=='preserve' else api.LINEAR
     patches = []
     for layer in ids:
         row = keys[str(layer)]
@@ -314,8 +382,8 @@ def reduce_keys(layer_ids, first, last, *, position=0.1, rotation=1., scale=0.00
         for a,b in zip(plan['keep'],plan['keep'][1:]):
             if b-a>1:
                 section = Keyframe._copy_section(ds.layers_viewer().layer(layer).section(a))
-                patches.append((layer,a,Keyframe._patch_section(section,dict(interpolation=linear))))
-                row['sections'][str(a)]['interpolation'] = 'LINEAR'
+                patches.append((layer,a,Keyframe._patch_section(section,dict(interpolation=interpolation))))
+                row['sections'][str(a)]['interpolation'] = interpolation.name
     def change(model,update,su):
         le = model.layers_editor()
         for layer in ids:
@@ -323,7 +391,8 @@ def reduce_keys(layer_ids, first, last, *, position=0.1, rotation=1., scale=0.00
                 le.unset_section(f,layer)
         for layer,f,section in patches:
             le.set_section(section,f,layer)
-    report = _commit('Reduce baked keys',change,ds,before,keys,limits,first,last,protected,update=False)
+    report = _commit('Reduce baked keys',change,ds,before,keys,limits,first,last,protected,
+                     update=False,guard_limits=guard_limits)
     if report.get('layout_matched'):
         info['removed_sections'] = len(ids)*len(plan['remove'])
     if report.get('applied'):

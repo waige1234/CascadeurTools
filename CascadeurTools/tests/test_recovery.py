@@ -27,6 +27,18 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(ct.help(op)['op'], op)
         self.assertTrue(R.validate([stage(1, 1)])['ok'])
 
+    def test_keyed_point_requires_apply_and_frame(self):
+        t = stage(1, 1)
+        args = dict(reference='hand', target=[0, 1, 2], frame=1)
+        t['steps'][0] = dict(id='move', op='Pose.place_point', args=args)
+        with self.assertRaises(ValueError):
+            R.validate([t])
+        args.update(apply=True)
+        self.assertTrue(R.validate([t])['ok'])
+        del args['frame']
+        with self.assertRaises(ValueError):
+            R.validate([t])
+
     def test_preview(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)/'test'

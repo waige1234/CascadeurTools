@@ -298,7 +298,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、461 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、463 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -306,12 +306,12 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [Skeleton](CascadeurTools/QUICK_REFERENCE.md#skeleton) | 12 | 关节层级、父子关系、骨骼编号、名称和 UUID 解析 | `joints`、`hierarchy`、`resolve`、`reparent` |
 | [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 18 | Quick Rig 模板匹配、自动推断、RigBuilder、绑定拆除计划与重建 | `match_template`、`infer_template`、`rebuild_rig` |
 | [Controller](CascadeurTools/QUICK_REFERENCE.md#controller) | 20 | 控制器查询、轴锁、可见性、可选性、分组、运动学和点约束 | `configure`、`locks`、`kinematics`、`point_constraint` |
-| [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 18 | 局部及世界变换、位置误差验收、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`check_position`、`compare_character` |
+| [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 19 | 局部及世界变换、控制点迭代定位与验收、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`place_point`、`check_position` |
 | [Keyframe](CascadeurTools/QUICK_REFERENCE.md#keyframe) | 12 | 插键、移除、烘焙、插值、曲线切线与区段编辑 | `list_keys`、`insert`、`set_interpolation`、`graph_tangents` |
 | [Timeline](CascadeurTools/QUICK_REFERENCE.md#timeline) | 24 | 帧范围、播放和循环、精确选区、轨道、文件夹及层级调整 | `info`、`set_frame`、`select_exact`、`jump_key` |
 | [AutoPosing](CascadeurTools/QUICK_REFERENCE.md#autoposing) | 18 | 手柄识别、附加点、手指、逐帧锁定、自动解锁和目标求解 | `handles`、`set_locked`、`solve` |
 | [AutoPhysics](CascadeurTools/QUICK_REFERENCE.md#autophysics) | 37 | 预览、物理参数、质量和惯量、弹道、质心、支撑、接触估算与应用 | `capabilities`、`settings`、`fit_ballistic`、`support` |
-| [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 4 | 反烘焙设置、提取关键帧、调整插值及完整流程 | `capabilities`、`configure`、`run` |
+| [Unbaking](CascadeurTools/QUICK_REFERENCE.md#unbaking) | 5 | 反烘焙设置、原生提取和插值、保留采样或拟合可编辑区间、全片验收 | `configure`、`run`、`reduce` |
 | [Animation](CascadeurTools/QUICK_REFERENCE.md#animation) | 29 | 重排帧、采样、自动补间、Tween Machine、循环、叠加层、脚滑检测与修复 | `apply_tween`、`inbetweening`、`foot_slide`、`fix_foot` |
 | [InteractiveIK](CascadeurTools/QUICK_REFERENCE.md#interactiveik) | 17 | 关节 IK、三维拖动、轻量控制链、主线程诊断、姿势循环、录制、UE 渲染验收 | `native_point`、`joint_ik`、`idle_probe`、`drag`、`proxy_create`、`proxy_commit`、`record` |
 | [FastIK](CascadeurTools/QUICK_REFERENCE.md#fastik) | 2 | 短事务逐帧写入，已有蒙皮角色的本机双向交换及确认计时 | `channel`、`stream` |
@@ -374,7 +374,8 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | 重定向 | Backflip → UE4 Mannequin，46 帧 × 39 对骨骼 | 根位置最大差 0.03883，旋转 RMS 0.445°，肢段方向 RMS 0.292° |
 | 重定向 | Backflip → UE5 Quinn，同样 46 帧 × 39 对骨骼 | 根位置最大差 0.08855，旋转 RMS 0.896°，肢段方向 RMS 0.958° |
 | 格式往返 | GLB 逐帧核对关节。FBX 的三种导入模式各核对第 32 帧的 58 个关节 | GLB 最大位置误差 0.000330，FBX 抽样最大误差 0.000156 |
-| 反烘焙 | 一份人物回归副本 | 键数由 1,612 降至 361。删减键数不能单独证明所有中间姿势相同 |
+| [手部位置写回](CascadeurTools/README.md#人物精确控制) | 后空翻人物，左手主点沿世界 X 移动 0.5 | 单次写入偏差约 0.00600144，单事务内 6 次更新后约 0.00000143，独立读回两次达标 |
+| [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 原生完整流程保留 361 键，控制点偏差最高约 43.31。保留采样模式保留 532 键，保存重开后控制点最大偏差约 0.000096。可编辑模式保留 1,560 键，重开后约 0.040 |
 
 ### 可见编辑器与 PIE 彩色同步
 

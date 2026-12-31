@@ -12,6 +12,7 @@ from . import _core, _host, AutoPhysics, Keyframe, Rigging, Timeline, Unbaking
 
 _job = globals().get('_job')
 _history = globals().get('_history', {})
+_dispatching = False
 
 
 def _log():
@@ -120,6 +121,10 @@ def _validate_start(arguments, *, allow_refs=False):
                 raise ValueError('require_pro must be boolean')
     elif kind == 'unbaking':
         modes = Unbaking.capabilities()['modes']
+        limit = options.pop('point_tolerance', None)
+        if limit is not None and not _deferred(limit, allow_refs) and (
+                type(limit) not in (int,float) or not math.isfinite(limit) or limit < 0):
+            raise ValueError('Expected a finite nonnegative point_tolerance')
     else:
         raise ValueError('Expected physics, ragdoll, unbaking or rig')
     if options:
@@ -133,6 +138,7 @@ def start(kind, mode=None, timeout=120, **options):
 
     require_pro gates application on native Pro availability and no floor-only warning.
     This does not certify actual contacts with a collision shape.
+    For unbaking, point_tolerance gates the peak world Point error over selected frames.
     """
     global _job
     operation = kind
@@ -171,6 +177,7 @@ def start(kind, mode=None, timeout=120, **options):
                      selected=set(ds.selector().selected().ids))
             AutoPhysics.set_enabled(True)
         else:
+            j['point_tolerance'] = options.get('point_tolerance')
             Unbaking.run('full' if mode is None else mode)
     _job = j
     return _result(j,'pending',phase=j['phase'])
@@ -230,13 +237,19 @@ def status(job_id):
             before = j['points']
             if before.keys() != after.keys():
                 return _result(j,'failed',reason='Point set changed')
-            changed = sum(math.dist(a,b)>1e-4 for k in before for a,b in zip(before[k],after[k]))
+            changed, peak = _point_error(before, after, len(j['frames']))
             layout = lambda rows: {r['layer_id']:r['frames'] for r in rows}
             count = lambda rows: sum(len(r['frames']) for r in rows)
             evidence = dict(changed_samples=changed,keys=[count(j['keys']),count(keys)],
                             layout_unchanged=layout(keys)==layout(j['keys']))
             if 'collision_scope' in j:
                 evidence['collision_scope'] = j['collision_scope']
+            if j['operation']=='unbaking':
+                limit = j.get('point_tolerance')
+                evidence.update(max_point_error=peak,point_tolerance=limit)
+                if limit is not None and peak > limit:
+                    return _result(j,'failed',reason='Point deviation exceeds tolerance. Inspect the edited copy',
+                                   **evidence)
             if j['operation'] in ('physics','ragdoll') and j['mode']=='keys' and not evidence['layout_unchanged']:
                 return _result(j,'failed',reason='Keys changed',**evidence)
             if changed or (j['operation']=='unbaking' and not _same_keys(keys,j['keys'])):
@@ -244,6 +257,21 @@ def status(job_id):
         return _result(j,'pending',phase=j['phase'])
     except Exception as exc:
         return _result(j,'failed',reason=str(exc))
+
+
+def _point_error(before, after, count):
+    changed = peak = 0
+    for key,left in before.items():
+        right = after[key]
+        if len(left) != count or len(right) != count:
+            raise ValueError('Missing point samples')
+        for a,b in zip(left,right):
+            error = math.dist(a,b)
+            if not math.isfinite(error):
+                raise ValueError('Non-finite point deviation')
+            changed += error > .0001
+            peak = max(peak,error)
+    return changed, peak
 
 
 def cancel(job_id):
@@ -280,6 +308,8 @@ def _validate_timeout(timeout):
 
 def _available(timeout):
     _validate_timeout(timeout)
+    if _dispatching:
+        raise RuntimeError('A synchronous job is dispatching')
     pending = active()
     if pending:
         raise RuntimeError('Previous job still pending: '+pending['job_id'])
@@ -416,7 +446,7 @@ def submit(op, checks, args=None, stable=2, timeout=120):
     checks=[{'op':'Timeline.info','path':['frame'],'equals':8}]. Use changed=True
     instead of equals to compare to baseline. Requires at least one initially unmet goal.
     """
-    global _job
+    global _job, _dispatching
     from . import call
     _available(timeout)
     args = {} if args is None else args
@@ -430,9 +460,12 @@ def submit(op, checks, args=None, stable=2, timeout=120):
         before.append(value)
     if all(initial):
         raise ValueError('All targets already satisfied; add a changed check')
-    _job = j = dict(id=uuid.uuid4().hex, operation=op, scene=_core.domain_scene(),
-                    deadline=time.monotonic()+timeout, phase='observe',checks=checks,
-                    before=before, polls=0, hits=0, stable=stable)
+    j = dict(id=uuid.uuid4().hex, operation=op, scene=_core.domain_scene(),
+             deadline=time.monotonic()+timeout, phase='observe',checks=checks,
+             before=before, polls=0, hits=0, stable=stable)
+    # Synchronous scene editors check for a pending observer themselves.
+    # Reserve the dispatch slot, then publish the observer after the call.
+    _dispatching = True
     try:
         result = call(op,**args)
         if isinstance(result,dict) and (result.get('ok') is False or result.get('status') in
@@ -442,6 +475,9 @@ def submit(op, checks, args=None, stable=2, timeout=120):
                            reason=str(result)[:512])
     except Exception as exc:
         return _result(j,'failed',reason=str(exc))
+    finally:
+        _job = j
+        _dispatching = False
     return _result(j,'pending',phase='observe',dispatch=result)
 
 

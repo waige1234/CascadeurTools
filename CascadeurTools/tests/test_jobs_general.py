@@ -39,6 +39,40 @@ class TestMatches(unittest.TestCase):
 
 
 class TestStartValidation(unittest.TestCase):
+    def test_point_tolerance_preflight(self):
+        for limit in [0, .001, None]:
+            self.assertTrue(c.validate(dict(op='Jobs.start',args=dict(kind='unbaking',point_tolerance=limit)))['ok'])
+        for limit in [False, '1', -1, float('nan')]:
+            with self.assertRaises(ValueError):
+                j._validate_start(dict(kind='unbaking',point_tolerance=limit))
+        with self.assertRaises(TypeError):
+            j._validate_start(dict(kind='rig',point_tolerance=.1))
+
+    def test_point_samples_require_complete_finite_values(self):
+        a = {'hand': [[0.,0.,0.]]}
+        self.assertEqual(j._point_error(a,{'hand':[[3,4,0]]},1),(1,5.))
+        with self.assertRaises(ValueError):
+            j._point_error(a,{'hand':[]},1)
+        with self.assertRaises(ValueError):
+            j._point_error(a,{'hand':[[0,0,float('nan')]]},1)
+
+    def test_unbake_detects_drift_and_keeps_evidence(self):
+        ds = object()
+        for limit, status in ((None,'completed'),(1.,'completed'),(.01,'failed')):
+            key = 'unbake'
+            job = dict(id=key,operation='unbaking',phase='verify',scene=ds,frames=[0],
+                       deadline=float('inf'),point_tolerance=limit,points={'P':[[0,0,0]]},
+                       keys=[dict(layer_id='l',frames=[0])])
+            with patch.object(j,'_job',job),patch.object(j,'_history',{}), \
+                    patch.object(j._core,'domain_scene',return_value=ds),patch.object(j._host,'dialog',return_value=None), \
+                    patch.object(j.Keyframe,'list_keys',return_value=job['keys']), \
+                    patch.object(j,'_capture',return_value={'P':[[1,0,0]]}) as capture:
+                r = j.status(key)
+                self.assertEqual(r['status'],status)
+                self.assertEqual(r['max_point_error'],1.)
+                self.assertEqual(j.status(key),r)
+                capture.assert_called_once()
+
     def test_capture_keeps_identity_and_frame_order(self):
         from unittest.mock import Mock
         ds = Mock()
@@ -131,6 +165,18 @@ class TestJobs(unittest.TestCase):
         j.cancel(self.submit())
         self.assertEqual(j.status(key)['observed'],[2])
         self.assertEqual([r['status'] for r in j.history()],['cancelled','completed'])
+
+    def test_submit_reserves_slot_without_self_blocking(self):
+        def write(*args,**kwargs):
+            self.assertIsNone(j.active())
+            with self.assertRaisesRegex(RuntimeError,'dispatching'):
+                self.submit()
+            return dict(status='matched')
+        with patch.object(c,'call',side_effect=write) as edit:
+            key = self.submit()
+            edit.assert_called_once()
+        self.assertEqual(j.active()['job_id'],key)
+        self.assertFalse(j._dispatching)
 
     def test_invalid_checks_cannot_dispatch(self):
         self.read.side_effect = self.observe

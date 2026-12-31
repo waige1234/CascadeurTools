@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+已打键的人物控制点用 `Pose.place_point` 预览。确认后显式传 `apply=True`，另一次请求用同一绝对目标和 `Pose.check_position` 复核。减键先看 [人物反烘焙](CascadeurTools/Quality.md#人物反烘焙)，使用 `Unbaking.reduce`，检查保留轨道、保护帧和全片误差。实机回归仅在专用空白宿主运行 `python -m CascadeurTools.Regression placement fidelity --fail-fast`。
+
 队列用 `Bridge.run_queue`，先校验全部任务，执行中首个未完成项会阻止后续派发。外部轮询可传 `max_polls`，到限时检查 `stopped` 与 `job_id`。单任务用 `Bridge.wait`，工作流用 `Bridge.resume_workflow`，均须确认原场景和编号。验收位置用 `Pose.check_position` 读回 `distance` 与 `matched`，不自动重放写操作。见[队列与继续等待](CascadeurTools/README.md#队列与继续等待)。
 
 按需读取。先用 `ct.catalog(module="Pose", names_only=True)` 筛选，再用 `ct.help("Pose.capture")` 查参数。长动画先用 `ct.Keyframe.list_keys(summary=True)` 或 [精简检查示例](CascadeurTools/examples/inspect_compact.json)。可用 `ct.validate(request)` 或 `--validate` 离线检查请求。批处理遇到异常默认停止，具体效果仍要检查回执和实际场景。

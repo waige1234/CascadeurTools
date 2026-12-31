@@ -4,6 +4,36 @@
 
 需要 Cascadeur 中的动画副本。示例名称和区间取自测试样例，先查询本场景的 UUID、轨道、帧数和帧率。保存原始版本，确保没有播放、未完成的异步任务或常驻 IK。
 
+## 人物反烘焙
+
+在人物副本中明确指定已逐帧打键的轨道和闭区间。需要原先的动作节奏和中间采样时先试 `preserve`。需要后续修改插值时选 `editable`，该模式在高速运动上可能只删少量键。两者均不改变全局反烘焙偏好。
+
+```python
+import CascadeurTools as ct
+
+# 仅适用于已逐帧烘焙的后空翻样例副本。Box 为独立道具。
+ids = [r["layer_id"] for r in ct.Keyframe.list_keys(summary=True) if r["name"] != "Box"]
+args = dict(layer_ids=ids, first=0, last=123, mode="preserve")
+plan = ct.Unbaking.reduce(**args)
+print(plan["status"], plan["tracks"], plan["retained_layers"], plan["keep"])
+# 复核选中的轨道、保护帧、预期删键区间后执行一次
+# result = ct.Unbaking.reduce(**args, apply=True)
+# print(result["status"], result["removed_sections"], result.get("scalar_max"))
+```
+
+| 模式 | 默认位置上限 | 默认旋转上限 | 生成的区间 |
+|---|---:|---:|---|
+| preserve | 0.001 场景单位 | 0.001° | FIXED，保留中间帧采样，含 LimbDirection 的轨道保持逐帧键，列在 retained_layers |
+| editable | 0.05 场景单位 | 0.1° | LINEAR，按关节、控制点和标量误差拆分区间 |
+
+传入 `position`、`rotation` 可改变上限。两种模式默认局部缩放容差 0.0001，目标轨道区间内数值标量容差 0.001。布尔值与整数要求一致。端点、标签键、离散切换及显式 `protected` 帧会保留，`max_gap` 可限制最长间隔。保护帧和区间外的变换容差逐项取指定值与 0.001 中较小的值。避免锁定轨道、循环、自定义切线、固定约束、IK/FK 切换和叠加层。使用单角色副本，场景中网格对象自身的变换必须恒定，保留锁定且验收时不得变化。此检查不测蒙皮顶点。
+
+预览的 `predicted` 是拟合估计，保留采样时为 None。写入后核对 `layout_matched`、`removed_sections`、`scalar_max` 以及 `observed` 中整段关节世界位置、旋转、局部缩放和 Point 世界位置。绑定约束会重新求值，不能保证任意人物达到预算。`partial` 表示可能已有写入，停止后续操作，检查副本再决定是否撤销。保存重开后要单独复测。
+
+后空翻人物副本实测 13 轨、124 帧、1,612 个键。保留采样模式保留 532 键，包括 4 条肢体方向轨道和第 18、52 帧的标签。保存重开后最大控制点误差约 0.000096，最大关节旋转误差约 0.000238°。可编辑模式保留 1,560 键，重开后相应误差约 0.040 和 0.037°。结果依赖素材，键数变化不代表文件体积变化。
+
+若要调用原生动作，在外部使用 `Bridge.run_job("unbaking", "keys", point_tolerance=0.001)`。也可指定 `full` 或 `interpolation`。原生回执的 `max_point_error` 仅涵盖选定区间内的控制点位置。未传容差时沿用原来的完成判定，传入后超差返回 failed，原生写入不会自动回滚。原生 keys 在样例中会丢失第 18 帧标签，full 在默认阈值下控制点最大误差约 43.31。需要保留标签和全片变换验收时使用上述 `reduce`。
+
 ## 先确定要检查的动作
 
 ```python

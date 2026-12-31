@@ -56,6 +56,27 @@ def configure(interpolation_difference=None, fingers_difference=None, ik_prefere
             _core.action('Window.Settings window')
 
 
+def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None,
+           scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False):
+    """Preview or unbake explicit baked tracks. Preserve samples with FIXED or fit editable LINEAR spans.
+
+    Check the whole clip after one edit. Position uses scene units, rotation degrees.
+    Preserve keeps LimbDirection tracks baked. Editable can keep many keys.
+    Partial means inspect the copy before any other edit.
+    """
+    from . import CurveOptimization as curves, Jobs
+    if mode not in ('preserve', 'editable'):
+        raise ValueError('Use preserve or editable')
+    if Jobs.active() or _host.dialog():
+        raise RuntimeError('Finish the current job or resolve the dialog first')
+    if position is None:
+        position = .001 if mode == 'preserve' else .05
+    if rotation is None:
+        rotation = .001 if mode == 'preserve' else .1
+    return curves._reduce(layer_ids, first, last, position, rotation, scale, protected,
+                          max_gap, scalar, apply, mode)
+
+
 def run(mode="full"):
     """运行完整反烘焙、仅提取 keys，或通过本机工具栏模型单独调整 interpolation。"""
     actions = {"full": "View.Animation unbaking", "keys": "View.AutoInterpolation_Keys"}

@@ -138,6 +138,44 @@ class PublicAPI(TestCase):
         self.assertTrue(report['details']['clamped'])
         self.assertAlmostEqual(report['details']['unreachable_distance'],4-math.sqrt(2))
 
+    def test_place_point_guards_and_noop(self):
+        self.ctx._check_write = Mock()
+        self.ctx._write = Mock()
+        for options in [dict(passes=0),dict(passes=True),dict(passes=13),dict(apply=1),
+                        dict(tolerance=-1),dict(tolerance=float('nan'))]:
+            with self.assertRaises(ValueError):
+                ct.Pose.place_point('p',[0.,0.,0.],**options)
+        self.assertEqual(ct.Pose.place_point('p',[0.,0.,0.])['status'],'preview')
+        r=ct.Pose.place_point('p',[1.,2.,3.00001],apply=True)
+        self.assertEqual(r['status'],'unchanged')
+        self.assertTrue(r['matched'])
+        self.assertEqual(r['passes'],0)
+        self.ctx._write.assert_not_called()
+        self.assertEqual(self.ctx._check_write.call_count,2)
+
+    def test_place_point_final_readback(self):
+        self.ctx._check_write=Mock(return_value={'one':[3]})
+        self.ctx._write=Mock(return_value=4)
+        self.ctx._read=lambda obj:np.zeros(3)
+        for actual,expected in [([0.,0.,0.],'matched'),([.001,0.,0.],'partial')]:
+            with patch.object(ct.Pose,'get_transform',return_value=dict(
+                    id='p',frame=3,space='global',position=actual)):
+                r=ct.Pose.place_point('p',[0.,0.,0.],apply=True)
+                self.assertEqual(r['status'],expected)
+                self.assertEqual(r['passes'],4)
+                self.assertEqual(r['ok'],expected=='matched')
+        self.assertEqual(self.ctx._write.call_count,2)
+
+    def test_place_point_no_replay_after_failed_read(self):
+        self.ctx._check_write=Mock(return_value={'one':[3]})
+        self.ctx._write=Mock(return_value=2)
+        self.ctx._read=lambda obj:np.zeros(3)
+        with patch.object(ct.Pose,'check_position',side_effect=ValueError('unbound')):
+            r=ct.Pose.place_point('p',[0.,0.,0.],apply=True)
+        self.assertEqual(r['status'],'partial')
+        self.assertTrue(r['applied'])
+        self.ctx._write.assert_called_once()
+
     def test_reject_invalid_chain_before_edit(self):
         for points,lengths in [(['a','b','b'],None),(['a','b'],None),(['a','b','c'],[0,1]),
                                ([list('abc'),list('dfe')],None)]:

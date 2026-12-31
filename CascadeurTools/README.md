@@ -126,6 +126,8 @@ ct.FBX.selection_parents()
 
 ## 高级关键帧和时间轴
 
+已逐帧打键的角色需要减少关键帧时，先读 [人物反烘焙](Quality.md#人物反烘焙)。`Unbaking.reduce` 默认只预览。保留动作采样用 `preserve`，需要可编辑的线性插值用 `editable`。两种模式都检查写后结果。
+
 在活动人物副本中使用 `import CascadeurTools as ct`。以下名称、帧号取自 Backflip。
 
 ```python
@@ -406,7 +408,7 @@ ct.API.pipeline([
 ```python
 from CascadeurTools import Bridge
 result = Bridge.run_job("physics", "keys")  # 起始开关为关闭；全部帧改为 "all"
-# result = Bridge.run_job("unbaking", "interpolation")  # 另有 "full"、"keys"
+# result = Bridge.run_job("unbaking", "keys", point_tolerance=0.001)
 # result = Bridge.run_job("rig", allow_hinge_warnings=True)  # 仅在未绑定骨架上
 print(result)
 ```
@@ -440,6 +442,25 @@ job = ct.Jobs.submit(**task)
 - 部分接口通过宿主自带 PySide6 调用 2026.2.3 的 Qt 模型，依赖可见且唯一的工具栏及匹配的弹窗文本；不是无界面模式。场景切换中、布局隐藏或升级后模型不匹配会停止。窗口设置操作只关闭自身打开的设置页。
 
 ## 人物精确控制
+
+手部、脚部或其他已打键的 Point 需要精确定位时，使用 `Pose.place_point`。目标是世界空间 XYZ，误差是三维欧氏距离，单位与场景一致。先在可撤销的副本预览，核对角色、控制点及帧号。
+
+```python
+import CascadeurTools as ct
+
+hand = ct.Pose.get_transform("hand_MainPoint_l", frame=0)
+x, y, z = hand["position"]
+goal = dict(reference=hand["id"], frame=0, target=[x + 0.5, y, z])
+print(ct.Pose.place_point(**goal))
+# 确认目标后执行一次
+# print(ct.Pose.place_point(**goal, apply=True))
+# 在下一次请求使用同一个绝对目标复核，不要再按当前位置累加偏移
+# print(ct.Pose.check_position(**goal))
+```
+
+只驱动指定的控制点。绑定可能带动其他控制点。默认容差 0.0001，单事务内最多 12 次更新，达到容差就停止。预览返回 `already_matched`。实际调用返回 `matched`、`distance`、`observed` 和 `passes`，已达标时 `unchanged` 且不写入。若为 `partial`，先检查实际位置、键和撤销历史，禁止自动重试。要求可写关键帧、未锁定的平移通道、唯一人物绑定，避开循环、物理预览、常驻 IK 和播放。通用位姿和旋转仍用 `set_transform`。
+
+外部等待可用 `Bridge.run_verified("Pose.place_point", checks, args=dict(goal, apply=True))`，其中 `checks=[dict(op="Pose.check_position", args=goal, path=["matched"], equals=True)]`。已达标就跳过提交。检查点阶段显式传入 `frame`、`apply=True`，以独立 `Pose.check_position` 和 `require` 结束。专用空白宿主上可运行 `python -m CascadeurTools.Regression placement fidelity --fail-fast` 复测。
 
 在已绑定的活动角色上操作。下例取 Cascy 第 0 帧，使用宿主 Python。将姿势保存至文件可避免 MCP 输出整个快照。
 
