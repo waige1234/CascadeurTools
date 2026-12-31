@@ -37,7 +37,9 @@ class TestSuite(unittest.TestCase):
 
     def test_queue_stops(self):
         with patch.object(Bridge,'run_verified',side_effect=[{'status':'completed'},{'status':'blocked'}]) as call:
-            r = Bridge.run_queue([dict(op='Timeline.navigate',checks=[{}])]*3)
+            task = dict(op='Timeline.navigate', args={'destination':'next'},
+                        checks=[dict(op='Timeline.info',path=['frame'],changed=True)])
+            r = Bridge.run_queue([task]*3)
             self.assertFalse(r['ok'])
             self.assertEqual(call.call_count,2)
 

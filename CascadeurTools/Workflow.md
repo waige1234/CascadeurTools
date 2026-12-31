@@ -36,6 +36,12 @@ def clean_and_export(points, first, last, target, mode="pin", tolerance=0.05):
 
 ## 等待异步结果
 
+绑定、物理、布娃娃、反烘焙的 `Jobs.start` 也会静态校验类型、模式、超时和选项。绑定模板可以直接传内容，也可以指定路径，文件存在性与人物匹配只能在实际执行时确认。动态值在解析后复查。`Workflow.load` 读取 UTF-8 文件时接受 BOM，拒绝重复 JSON 键、非有限数和格式之外的顶层字段。
+
+客户端可以用 `Bridge.run_workflow(steps, max_polls=5)` 限制本次推进次数。返回 `stopped="poll_limit"` 时，核实原场景和 `Workflow.active()` 中的编号，用 `Bridge.resume_workflow(job_id, max_polls=5)` 继续。一次推进可能让工作流转入下一个任务，始终使用最新回执中的编号。连接中断后先查状态，禁止再次启动原工作流。
+
+需要按位置误差停止后续步骤时，在写入后调用 `Pose.check_position`，并用 `output={"distance":["distance"]}` 留下读回距离。检查失败时工作流停止，已写入的姿势仍会保留。需要等待宿主空闲后多次读回时见[队列与继续等待](README.md#队列与继续等待)。
+
 `Workflow.validate(steps)` 会在第一步写入前校验 `Jobs.submit` 的子操作、只读观察、字段路径、稳定次数和超时。观察条件可用 `changed=True`，或 `equals` 加可选的非负数值容差。不能将 `changed` 和容差一起使用。操作与观察都使用活动场景，请不要传入 `scene`。通过 `$ref` 获取的值在解析后再次校验，届时若失败，先前已完成的步骤不会回滚。
 
 ```python

@@ -15,6 +15,13 @@ from CascadeurTools.tests.live_recovery import stage
 
 
 class PlanTests(unittest.TestCase):
+    def test_explicit_position_acceptance(self):
+        t = stage(1, 1)
+        t['steps'][-1] = dict(id='observe', op='Pose.check_position',
+                             args=dict(reference='hand', frame=1, target=[0, 0, 0]),
+                             require=[dict(path=['matched'], test='eq', value=True)])
+        self.assertTrue(R.validate([t])['ok'])
+
     def test_registered(self):
         for op in R._READ | R._WRITE:
             self.assertEqual(ct.help(op)['op'], op)
@@ -64,6 +71,10 @@ class PlanTests(unittest.TestCase):
 
 
 class JournalTests(unittest.TestCase):
+    # The child imports the library from disk before it can reach the lock.
+    # Keep this watchdog independent of the 2 s database busy timeout.
+    _child_timeout = 120
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -149,10 +160,12 @@ except RuntimeError as e:
     if 'busy' in str(e): sys.exit(6)
     raise
 """
-        args = [sys.executable, '-B', '-c', code, str(self.p), self.t]
+        # These isolated journal probes need only the stdlib. Skip external site
+        # hooks and optional dependencies before entering the timed lock test.
+        args = [sys.executable, '-B', '-S', '-c', code, str(self.p), self.t]
         with C._lock(self.p):
-            self.assertEqual(subprocess.run(args, timeout=30).returncode, 6)
-        subprocess.run(args, check=True, timeout=30)
+            self.assertEqual(subprocess.run(args, timeout=self._child_timeout).returncode, 6)
+        subprocess.run(args, check=True, timeout=self._child_timeout)
         self.assertEqual(C.status(self.p)['state'], 'paused')
 
     def test_crash_releases_lock_and_rolls_back(self):
@@ -165,7 +178,8 @@ with C._db(Path(sys.argv[1]),True) as db:
     db.execute('DELETE FROM events')
     os._exit(71)
 """
-        result = subprocess.run([sys.executable, '-B', '-c', code, str(self.p)], timeout=30)
+        result = subprocess.run([sys.executable, '-B', '-S', '-c', code, str(self.p)],
+                                timeout=self._child_timeout)
         self.assertEqual(result.returncode, 71)
         r = C.status(self.p)
         self.assertEqual(r['state'], 'writing')

@@ -7,6 +7,20 @@ import sys
 from . import Bridge, _loads, catalog, help, validate
 
 
+def _failed(result):
+    """Distinguish a successful dispatch from an explicit failure receipt."""
+    if not isinstance(result, dict):
+        return False
+    if result.get('ok') is False or result.get('status') in (
+            'failed', 'blocked', 'cancelled', 'timeout', 'stopped', 'error',
+            'partial', 'unmet', 'exceeded', 'not_improved', 'license_blocked'):
+        return True
+    # Only follow the batch envelope, never historical data or arbitrary fields.
+    return (result.get('atomic') is False and isinstance(result.get('results'), list)
+            and any(isinstance(row, dict) and 'op' in row and _failed(row.get('result'))
+                    for row in result['results']))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('operation', nargs='?', help='catalog (default), help, health or Module.function')
@@ -57,7 +71,7 @@ def main():
             result = validate(request) if args.validate else Bridge.run(request, args.url, args.timeout or 35)
         formatting = dict(separators=(',', ':')) if args.compact else dict(indent=2)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, **formatting))
-        return 1 if isinstance(result, dict) and result.get('ok') is False else 0
+        return int(_failed(result))
     except Exception as exc:
         print(json.dumps({'ok': False, 'type': type(exc).__name__, 'error': str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

@@ -112,6 +112,8 @@ def _prepare_item(entry):
         __getattr__('Workflow').validate(kwargs['steps'])
     elif op == 'Jobs.submit':
         __getattr__('Jobs')._validate_submit(**kwargs)
+    elif op == 'Jobs.start':
+        __getattr__('Jobs')._validate_start(kwargs)
     return op, function, kwargs
 
 
@@ -125,7 +127,9 @@ def _prepare_batch(operations, stop_on_error):
         try:
             prepared.append(_prepare_item(entry))
         except (TypeError, ValueError) as exc:
-            raise type(exc)(f'batch[{index}]: {exc}') from exc
+            # JSONDecodeError and other subclasses need more than a message.
+            error = TypeError if isinstance(exc, TypeError) else ValueError
+            raise error(f'batch[{index}]: {exc}') from exc
     return prepared
 
 

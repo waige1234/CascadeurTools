@@ -38,6 +38,74 @@ class TestMatches(unittest.TestCase):
                 _matches([1],[1],{'path':[k],'changed':True})
 
 
+class TestStartValidation(unittest.TestCase):
+    def test_capture_keeps_identity_and_frame_order(self):
+        from unittest.mock import Mock
+        ds = Mock()
+        bv = ds.behaviour_viewer.return_value
+        bv.get_behaviours.return_value = [1, 2, 3]
+        bv.get_behaviour_owner.side_effect = ['left', 'left', 'right']
+        points = dict(left=[[1, 2, 3], [2, 3, 4]], right=[[3, 4, 5], [4, 5, 6]])
+        tracks = {key: {'values': {'position': values}} for key, values in points.items()}
+        with patch.object(c.Sampling, 'capture', return_value=dict(tracks=tracks)) as scan:
+            self.assertEqual(j._capture(ds, [4, 7]), points)
+            scan.assert_called_once_with(['left', 'right'], frames=[4, 7], space='global',
+                                         channels=['position'], scene=ds)
+            bv.get_behaviours.return_value = []
+            with self.assertRaises(ValueError):
+                j._capture(ds, [4, 7])
+
+    def test_known_modes_and_options_are_offline(self):
+        row = {'Bone name':'arm_l', 'Joint name':'upperarm_l'}
+        template = {'Document':[{'Sections':[{'Names':[row]}]}]}
+        valid = [dict(kind=kind, mode=mode)
+                 for kind in ('physics', 'ragdoll') for mode in (None, 'all', 'keys')]
+        valid += [dict(kind='unbaking', mode=mode) for mode in (None, 'full', 'keys', 'interpolation')]
+        valid += [dict(kind='physics', timeout=.1, require_pro=True),
+                  dict(kind='physics', timeout=3600, require_pro=False),
+                  dict(kind='rig'), dict(kind='rig', path='missing.qrigcasc', create_autoposing=None),
+                  dict(kind='rig', overrides={'arm_l':'upperarm_l'}, allow_hinge_warnings=True),
+                  dict(kind='rig', content=template, overrides={}, create_autoposing=False)]
+        with patch.object(j, 'active') as active, patch.object(j._host, 'dialog') as dialog, \
+                patch.object(j._core, 'domain_scene') as scene, patch.object(j.Path, 'read_text') as read:
+            for args in valid:
+                with self.subTest(args=args):
+                    self.assertTrue(c.validate(dict(op='Jobs.start', args=args))['ok'])
+            active.assert_not_called()
+            scene.assert_not_called()
+            dialog.assert_not_called()
+            read.assert_not_called()
+
+    def test_start_checks_full_batch_before_any_dispatch(self):
+        invalid = [dict(kind='physics', timeout=value) for value in
+                   (0, -1, 3600.01, False, float('inf'), float('nan'), {'$ref':'step'})]
+        invalid += [dict(kind='unknown'), dict(kind='physics', mode='full'),
+                    dict(kind='physics', require_pro=1), dict(kind='physics', allow_refs=True),
+                    dict(kind='ragdoll', require_pro=False), dict(kind='ragdoll', mode='physics'),
+                    dict(kind='unbaking', mode='all'), dict(kind='unbaking', require_pro=True),
+                    dict(kind='rig', mode='all'), dict(kind='rig', allow_hinge_warnings=1),
+                    dict(kind='rig', create_autoposing='False'), dict(kind='rig', unexpected=True),
+                    dict(kind='rig', path='a', content={}), dict(kind='rig', path=''),
+                    dict(kind='rig', path='a', overrides={'arm_l':'left'}),
+                    dict(kind='rig', content={'Document':[]}), dict(kind='rig', content='{'),
+                    dict(kind='rig', overrides=['arm_l'])]
+        first = dict(op='Timeline.set_frame', args=dict(frame=1))
+        with patch.object(c, '_run_batch') as dispatch, patch.object(j._host, 'dialog') as dialog, \
+                patch.object(j._core, 'domain_scene') as scene:
+            for args in invalid:
+                item = dict(op='Jobs.start', args=args)
+                with self.subTest(args=args):
+                    with self.assertRaisesRegex((ValueError, TypeError), r'batch\[1\]'):
+                        c.validate(dict(batch=[first, item]))
+                    with self.assertRaisesRegex((ValueError, TypeError), r'batch\[1\]'):
+                        c.batch([first, item], stop_on_error=False)
+                    with self.assertRaises((ValueError, TypeError)):
+                        j.start(**args)
+            dispatch.assert_not_called()
+            dialog.assert_not_called()
+            scene.assert_not_called()
+
+
 class TestJobs(unittest.TestCase):
     def setUp(self):
         for patcher in [patch.object(j,'_job',None),patch.object(j,'_history',{}),

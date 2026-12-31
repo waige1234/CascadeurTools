@@ -331,11 +331,23 @@ print(ct.validate(request))
 print(ct.catalog(module="Keyframe", query="key", names_only=True))
 ```
 
-`ct.validate` 可在普通 Python 中接收请求字典或 JSON 文本。它核对请求结构、签名以及内嵌工作流和 `Jobs.submit` 的静态条件，不执行操作。预检成功后，在编辑器中用 `ct.execute(request)`，在外部用 `ct.Bridge.run(request)`。`Bridge.script` 也会先做本地预检。场景状态、动态引用和具体操作的取值范围仍要在执行时核实。
+`ct.validate` 可在普通 Python 中接收请求字典或 JSON 文本。它核对请求结构、签名以及内嵌工作流、`Jobs.submit` 和 `Jobs.start` 的静态条件，不执行操作。预检成功后，在编辑器中用 `ct.execute(request)`，在外部用 `ct.Bridge.run(request)`。`Bridge.script` 也会先做本地预检。场景状态、动态引用和具体操作的取值范围仍要在执行时核实。
+
+命令行收到失败、阻塞、取消或超时等明确失败回执时返回退出码 1，包括批次中嵌套的失败结果。JSON 结果保留在标准输出。预检或连接异常写入标准错误。`pending` 仍需后续轮询，退出码 0 无法证明原生效果已达标。`Jobs.history` 是历史查询，历史失败不会使本次查询失败。
 
 单条请求只接受 `op` 和可选的 `args` 对象。批量请求只接受非空 `batch` 数组和可选的布尔值 `stop_on_error`。仅显式 `false` 允许抛出异常后继续。两种请求混用、拼错外层字段、JSON 文本中出现重复键或非有限数都会被拒绝。`batch[1]` 指第二项。
 
 `Keyframe.list_keys(summary=True)` 为每条轨道保留 `layer_id` 和 `name`，返回闭区间内的 `count`、`first`、`last`。区间内无键时计数为 0，首尾均为 `null`。要读帧号列表请省略 `summary`，要读插值和切线请单独用 `details=True`。
+
+优先在长区间使用摘要。以下是后空翻人物副本的实测结果，按紧凑 UTF-8 JSON 计量，只比较关键帧查询返回体。短区间直接查列表可能更省。
+
+| 人物轨道和范围 | 键数 | 完整列表 | 摘要 |
+|---|---:|---:|---:|
+| 原始 14 轨，0 至 123 帧 | 1,010 | 4,214 字节 | 1,400 字节 |
+| 原始 14 轨，只查第 1 帧 | 6 | 1,123 字节 | 1,403 字节 |
+| 扩展后 13 条人物轨道，0 至 899 帧逐帧打键 | 11,700 | 46,397 字节 | 1,313 字节 |
+
+最后一项逐轨检查了每个帧号。摘要将返回体缩小了约 97.2%，不能据此推算整次任务的 token 降幅或播放帧率。
 
 外部终端（当前目录为仓库根目录）：
 
@@ -349,7 +361,30 @@ python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json 
 python -m CascadeurTools --request CascadeurTools/examples/inspect_compact.json --compact
 ```
 
-`--request` 读取 UTF-8 JSON，避免 Windows 命令行复杂转义。`--script` 仅生成可粘贴进 MCP 的单行表达式。Bridge 使用已经配置的 `http://127.0.0.1:8765/mcp`，绕过系统代理；不会安装新服务或自动重试写操作。
+`--request` 读取 UTF-8 JSON，避免 Windows 命令行复杂转义。`--script` 仅生成可粘贴进 MCP 的单行表达式。Bridge 使用已经配置的 `http://127.0.0.1:8765/mcp`，绕过系统代理，不会安装新服务或自动重试写操作。
+
+### 队列与继续等待
+
+仅在外部 Python 中等待。确保当前是可编辑的临时副本，拥有第 8、11 帧，且当前帧不在第 8 帧。以下代码将移动时间轴。
+
+```python
+from CascadeurTools import Bridge
+
+def move(frame):
+    return dict(op="Timeline.set_frame", args={"frame": frame}, stable=2,
+                checks=[dict(op="Timeline.info", path=["frame"], equals=frame)])
+
+receipt = Bridge.run_queue([move(8), move(11)], interval=0.2, max_polls=5)
+print(receipt)
+```
+
+队列先复制并检查所有任务的静态参数，再逐项派发。每项都要得到 `completed` 才会继续。执行期的场景条件仍可能失败，已完成的写入不会回滚。只在同一活动场景使用，运行期间不要切换标签页。
+
+- `max_polls` 为可选正整数。单任务及队列的每一项按 `Jobs.status` 次数计算，工作流按 `Workflow.advance` 次数计算。首次启动不计入次数。省略时继续等待宿主给出终态。次数上限不改变任务超时或单次网络超时。
+- 如果队列的最后一项 `receipt["results"][-1]` 返回 `status="pending"` 和 `stopped="poll_limit"`，保留其 `job_id`，确认原场景后用 `Bridge.wait(job_id, max_polls=5)` 继续。队列其余任务没有派发，不会自动续跑。工作流改用 `Bridge.resume_workflow(job_id)`。中断后先查 `Jobs.active`、`Jobs.history` 和 `Workflow.active`，不要重发写操作。
+- 位置验证用 `Pose.check_position(reference, target, frame=0, tolerance=0.0001)`。默认世界空间，返回宿主求值后的坐标、三维欧氏距离和 `matched`。骨架约束可能改变写入值。此接口只读，误差超限时不会自动重写。要等待连续两次达标，给 `Jobs.submit` 传 `stable=2` 和 `checks=[dict(op="Pose.check_position", args=dict(reference=ref, target=xyz, frame=0), path=["matched"], equals=True)]`，其中 `ref` 和 `xyz` 需换为实际控制点和目标。目标已满足时无需派发。
+
+在专用空白测试环境运行 `python -m CascadeurTools.Regression requests jobs --fail-fast`，可在独立后空翻样例副本上检查关键帧摘要、无效请求拦截、按异常停止或继续、连续读回及任务终态。
 
 ## 少用的原生功能
 

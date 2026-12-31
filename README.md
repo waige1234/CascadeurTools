@@ -135,6 +135,8 @@ for item in report["results"]:
 
 批处理会先核对函数签名，再依次执行。默认遇错停止，已完成的编辑会保留。分发成功不等于异步任务完成。绑定、物理和反烘焙可用 `Jobs.start`、`Jobs.status`，或在**外部 Python** 用 `Bridge.run_job`。遇到超时，先查活动页、`Jobs.active` 和 `Jobs.history`，避免重复写入。
 
+需要限制客户端等待次数时，可传 `max_polls`。返回 `pending` 和 `stopped="poll_limit"` 时保留原任务。单任务用 `Bridge.wait(job_id)`，多步工作流用 `Bridge.resume_workflow(job_id)` 继续。请先确认仍在原场景。详见[队列与继续等待](CascadeurTools/README.md#队列与继续等待)。
+
 ### 让工作流按结果继续
 
 在已有动画的人物副本中运行下面的只读示例。两次采样留在宿主中，MCP 只返回步骤状态、样本数量、旋转峰值和前几个超限帧。可在两次采样间插入已核准的编辑，并按任务设置误差上限。
@@ -296,7 +298,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、460 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、461 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -304,7 +306,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [Skeleton](CascadeurTools/QUICK_REFERENCE.md#skeleton) | 12 | 关节层级、父子关系、骨骼编号、名称和 UUID 解析 | `joints`、`hierarchy`、`resolve`、`reparent` |
 | [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 18 | Quick Rig 模板匹配、自动推断、RigBuilder、绑定拆除计划与重建 | `match_template`、`infer_template`、`rebuild_rig` |
 | [Controller](CascadeurTools/QUICK_REFERENCE.md#controller) | 20 | 控制器查询、轴锁、可见性、可选性、分组、运动学和点约束 | `configure`、`locks`、`kinematics`、`point_constraint` |
-| [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 17 | 局部及世界变换、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`capture_character`、`compare_character` |
+| [Pose](CascadeurTools/QUICK_REFERENCE.md#pose) | 18 | 局部及世界变换、位置误差验收、批量写入、镜像、全身姿势采集、比较和恢复 | `set_transforms`、`check_position`、`compare_character` |
 | [Keyframe](CascadeurTools/QUICK_REFERENCE.md#keyframe) | 12 | 插键、移除、烘焙、插值、曲线切线与区段编辑 | `list_keys`、`insert`、`set_interpolation`、`graph_tangents` |
 | [Timeline](CascadeurTools/QUICK_REFERENCE.md#timeline) | 24 | 帧范围、播放和循环、精确选区、轨道、文件夹及层级调整 | `info`、`set_frame`、`select_exact`、`jump_key` |
 | [AutoPosing](CascadeurTools/QUICK_REFERENCE.md#autoposing) | 18 | 手柄识别、附加点、手指、逐帧锁定、自动解锁和目标求解 | `handles`、`set_locked`、`solve` |

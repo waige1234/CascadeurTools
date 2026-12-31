@@ -109,6 +109,7 @@
 - `Pose.apply(snapshot, frame=None, mapping=None, match='id', scene=None)` — Apply a snapshot; mapping maps original ID/name to target object refs.
 - `Pose.capture(references=None, frame=None, space='local', scene=None)` — Capture actual channels. Controls without local transforms use labelled global space.
 - `Pose.capture_character(rig=None, frame=None, scene=None)` — Capture all bound transforms of one RigInfo and its joints, independent of selection.
+- `Pose.check_position(reference, target, frame=None, space='global', tolerance=0.0001, scene=None)` — Read the evaluated position and check Euclidean distance in scene units without writing.
 - `Pose.compare_character(snapshot, frame=None, tolerance=0.01, scene=None)` — Compare every channel against this rig. Rotation errors are sign-invariant degrees.
 - `Pose.get_transform(reference, frame=None, space='global', scene=None)` — Read bound transforms in requested space. Omit absent channels on partial controls.
 - `Pose.load(path, frame=None, mapping=None, match='name', scene=None)` — Load a previously saved pose file and apply it.

@@ -148,6 +148,24 @@ def get_transform(reference, frame=None, space='global', scene=None):
     return result
 
 
+def check_position(reference, target, frame=None, space='global', tolerance=0.0001, scene=None):
+    """Read the evaluated position and check Euclidean distance in scene units without writing."""
+    if (type(tolerance) not in (int, float) or not math.isfinite(tolerance) or tolerance < 0
+            or not isinstance(target, (list, tuple)) or len(target) != 3
+            or any(type(x) not in (int, float) or not math.isfinite(x) for x in target)):
+        raise ValueError('Expected three finite coordinates and a nonnegative finite tolerance')
+    row = get_transform(reference, frame, space, scene)
+    position = row.get('position')
+    if position is None or len(position) != 3 or not all(map(math.isfinite, position)):
+        raise ValueError('Expected a bound position with three finite coordinates')
+    distance = math.dist(position, target)
+    if not math.isfinite(distance):
+        raise ValueError('Position error exceeds numeric range')
+    matched = distance <= tolerance
+    return dict(ok=matched, matched=matched, id=row['id'], frame=row['frame'], space=row['space'],
+                target=list(target), observed=position, distance=distance, tolerance=tolerance)
+
+
 def set_transform(reference, position=None, rotation=None, scale=None, euler=None,
                   frame=None, space='global', scene=None, scale_space='local'):
     """Set position/rotation in space; scale in scale_space='local' only.

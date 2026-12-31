@@ -155,10 +155,20 @@ def posing_update():
 
 
 def _sample():
-    samples = [positions(frame=i) for i in range(Timeline.info()['frame_count'])]
-    if not samples or not samples[0] or any(row.keys() != samples[0].keys() or
-            not all(len(p) == 3 and all(map(math.isfinite, p)) for p in row.values()) for row in samples):
-        raise AssertionError('Missing or invalid controller samples')
+    # One guarded scan per idle request. Avoid resolving every fixture path and
+    # enumerating every transform channel again for each frame on slow volumes.
+    from .. import Sampling
+    first = positions(frame=0)
+    if not first:
+        raise AssertionError('Missing character points')
+    data = Sampling.capture(list(first), space='global', channels=['position'])
+    samples = [{} for _ in data['frames']]
+    for track in data['tracks'].values():
+        for row, xyz in zip(samples, track['values']['position']):
+            row[track['name']] = xyz
+    if (not samples or samples[0] != first or samples[-1] != positions(frame=len(samples)-1)
+            or any(row.keys() != first.keys() for row in samples)):
+        raise AssertionError('Point samples differ from native reference')
     return samples
 
 

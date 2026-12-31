@@ -115,8 +115,8 @@ def _prepare(steps):
             if child.startswith('FBX.export') or child == 'Animation.fix_foot':
                 raise ValueError('Use this synchronous operation directly with require')
             Jobs._validate_submit(**args, allow_refs=True)
-        if op == 'Jobs.start' and args['kind'] not in ('rig','physics','ragdoll','unbaking'):
-            raise ValueError('Unknown job kind')
+        elif op == 'Jobs.start':
+            Jobs._validate_start(args, allow_refs=True)
         _refs(args, seen, True)
         if 'when' in step:
             _condition(step['when'], seen, validate=True, when=True)
@@ -282,8 +282,10 @@ def save(steps, path):
 
 def load(path):
     """Load and validate a trusted JSON plan. Does not execute the plan."""
-    data = json.loads(Path(path).read_text(encoding='utf8'))
-    if data.get('format') != 'CascadeurTools.Workflow/1':
+    from . import _loads
+    data = _loads(Path(path).read_text(encoding='utf-8-sig'))
+    if (not isinstance(data, dict) or set(data) != {'format', 'steps'}
+            or data['format'] != 'CascadeurTools.Workflow/1'):
         raise ValueError('Unknown workflow format')
     validate(data['steps'])
     return data['steps']

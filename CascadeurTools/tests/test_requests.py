@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+import math
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -124,6 +125,36 @@ class TestRequests(unittest.TestCase):
                 self.assertEqual(command('Scene.info', *flags)[0], 0)
                 self.assertEqual(run.call_args.args[2], expected)
 
+    def test_cli_reports_terminal_failure_even_inside_a_batch(self):
+        for status in ('failed', 'blocked', 'cancelled', 'timeout', 'completed'):
+            job = dict(job_id='id', status=status)
+            batch = dict(ok=True, atomic=False, results=[dict(ok=True, op='Jobs.status', result=job)])
+            for receipt in (job, batch):
+                with patch.object(Bridge, 'run', return_value=receipt):
+                    code, out, err = command('Jobs.status', '--args', '{"job_id":"id"}')
+                    self.assertEqual(code, int(status != 'completed'), err)
+                    self.assertEqual(json.loads(out), receipt)
+        self.assertFalse(cli._failed([{'status': 'failed'}]))
+        self.assertFalse(cli._failed(dict(results=[dict(status='failed')])))
+
+    def test_position_is_checked_after_evaluation_without_another_edit(self):
+        row = dict(id='hand', frame=9, space='local', position=[3, 4, 0])
+        with patch.object(ct.Pose, 'get_transform', return_value=row) as read, patch.object(_core, 'edit') as edit:
+            result = ct.Pose.check_position('hand', [0, 0, 0], 9, 'local', 5)
+            self.assertEqual((result['distance'], result['matched']), (5, True))
+            read.assert_called_once_with('hand', 9, 'local', None)
+            self.assertFalse(ct.Pose.check_position('hand', [0, 0, 0], 9, 'local', 4.99)['ok'])
+            row.pop('position')
+            with self.assertRaises(ValueError):
+                ct.Pose.check_position('hand', [0, 0, 0])
+            edit.assert_not_called()
+        with patch.object(ct.Pose, 'get_transform') as read:
+            for target, tol in [([1, 2], 1), ([0, 0, True], 0), ([0, 0, 0], -1),
+                                ([0, 1, 2], True), ([0, 0, math.inf], 1)]:
+                with self.assertRaises(ValueError):
+                    ct.Pose.check_position('hand', target, tolerance=tol)
+            read.assert_not_called()
+
     def test_catalog_only_removes_metadata(self):
         expected = [r['op'] for r in ct.catalog('Keyframe', query='key')]
         self.assertTrue(expected)
@@ -133,6 +164,97 @@ class TestRequests(unittest.TestCase):
         self.assertEqual(out, json.dumps(expected, separators=(',', ':')) + '\n')
         with self.assertRaises(ValueError):
             ct.catalog('Keyframe', details=True, names_only=True)
+
+
+class TestAsyncBridge(unittest.TestCase):
+    def setUp(self):
+        self.task = dict(op='Timeline.set_frame', args={'frame': 1},
+                         checks=[dict(op='Timeline.info', path=['frame'], equals=1)])
+        self.pending = dict(status='pending', job_id='one')
+        self.done = dict(status='completed', job_id='one')
+
+    def test_bad_tail_never_dispatches_head(self):
+        bad = [None, {}, dict(stable=0), dict(timeout=-1), dict(checks=[{}]),
+               dict(args=dict(frame=4, scene=None)), dict(interval=1), dict(max_polls=1)]
+        with patch.object(Bridge, '_request') as send:
+            for change in bad:
+                last = dict(self.task, **change) if change else change
+                with self.subTest(last=last), self.assertRaisesRegex((TypeError, ValueError), r'batch\[1\]'):
+                    Bridge.run_queue([self.task, last])
+            send.assert_not_called()
+
+    def test_queue_uses_validated_snapshot(self):
+        frames = []
+
+        def dispatch(**options):
+            frames.append(options['args']['frame'])
+            self.task['args']['frame'] = 99
+            return self.done
+
+        with patch.object(Bridge, 'run_verified', side_effect=dispatch):
+            result = Bridge.run_queue([self.task, self.task])
+        self.assertTrue(result['ok'])
+        self.assertEqual(frames, [1, 1])
+
+    def test_budget_stops_queue_and_wait_resumes_only_current_job(self):
+        with patch.object(Bridge, 'run', side_effect=[self.pending, self.pending, self.done]) as run:
+            result = Bridge.run_queue([self.task, self.task], max_polls=1)
+            self.assertFalse(result['ok'])
+            self.assertEqual(result['results'], [dict(self.pending, stopped='poll_limit', client_polls=1)])
+            self.assertEqual(Bridge.wait('one', max_polls=1), self.done)
+            self.assertEqual([c.args[0]['op'] for c in run.call_args_list],
+                             ['Jobs.submit', 'Jobs.status', 'Jobs.status'])
+
+    def test_workflow_polls_follow_new_id_without_restarting(self):
+        following = dict(self.pending, job_id='two')
+        final = dict(status='completed', ok=True)
+        with patch.object(Bridge, 'run', side_effect=[self.pending, following, final]) as run, \
+                patch.object(Bridge.time, 'sleep'):
+            p = Bridge.run_workflow([self.task], max_polls=1)
+            self.assertEqual((p['job_id'], p['stopped']), ('two', 'poll_limit'))
+            self.assertEqual(Bridge.resume_workflow('two', max_polls=1), final)
+            calls = [c.args[0] for c in run.call_args_list]
+            self.assertEqual([c['op'] for c in calls], ['Workflow.run', 'Workflow.advance', 'Workflow.advance'])
+            self.assertEqual([c['args']['job_id'] for c in calls[1:]], ['one', 'two'])
+
+    def test_invalid_limits_never_start(self):
+        with patch.object(Bridge, 'run') as run:
+            for method, args in [(Bridge.run_job, ['physics']), (Bridge.run_workflow, [[]]),
+                                 (Bridge.wait, ['id']), (Bridge.resume_workflow, ['id']),
+                                 (Bridge.run_queue, [[self.task]])]:
+                for limit in (0, 1.5, -1, True):
+                    with self.subTest(method=method, limit=limit), self.assertRaises(ValueError):
+                        method(*args, max_polls=limit)
+            run.assert_not_called()
+
+    def test_unknown_receipts_stop_without_retry(self):
+        for bad in (None, {}, self.pending, dict(self.done, job_id='other', ok=False),
+                    dict(self.done, status='unknown')):
+            with patch.object(Bridge, 'run', return_value=bad) as run, self.assertRaises(Bridge.BridgeError):
+                Bridge.wait('other')
+            self.assertEqual(run.call_count, 1)
+        with patch.object(Bridge, 'run', side_effect=[self.pending, Bridge.BridgeError('lost')]) as run, \
+                self.assertRaisesRegex(Bridge.BridgeError, 'lost'):
+            Bridge.run_queue([self.task, self.task])
+        self.assertEqual(run.call_count, 2)
+
+    def test_bad_rpc_and_malformed_payloads_raise_bridge_error(self):
+        def response(payload):
+            return dict(jsonrpc='2.0', id=1, result=dict(content=[dict(type='text', text=payload)]))
+
+        valid = response('{"ok":true,"value":"1","messages":[]}')
+        invalid = [None, [], {}, dict(valid, id=True), dict(valid, id=2), dict(valid, result=None),
+                   dict(valid, result=dict(content=[{}])), dict(valid, result=dict(content=[]))]
+        invalid += [response(t) for t in ('bad', 'null', '[]', '{}', '{"ok":"false","value":"1"}',
+                    '{"ok":true,"value":"1","messages":[null]}', '{"ok":true,"ok":false}',
+                    '{"ok":true,"value":null}', '{"ok":false,"error":"timeout"}')]
+        for bad in invalid:
+            with self.subTest(response=bad), patch.object(Bridge, '_request', return_value=bad) as send, \
+                    self.assertRaises(Bridge.BridgeError):
+                Bridge.run_script('1')
+            send.assert_called_once()
+        with patch.object(Bridge, '_request', return_value=valid):
+            self.assertEqual(Bridge.run_script('1')['value'], '1')
 
 
 class TestSummary(unittest.TestCase):

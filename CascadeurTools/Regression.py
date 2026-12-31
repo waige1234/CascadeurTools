@@ -50,6 +50,7 @@ CASES = {
     'audit': [('motion','inventory native groups layouts display toolbar options sections mirror reverse')],
     'objects': [('motion','constraints point_drivers create')],
     'jobs': [('motion','dispatch poll negative timeout')],
+    'requests': [('motion','request_checks request_job poll request_verify')],
     'workspace': [('motion','save reopen perturb restore verify reset')],
     'stack': [('posing','stack_save reopen stack_change restore stack_check')],
     'pose': [('posing','pose verify_pose')],

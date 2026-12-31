@@ -8,7 +8,7 @@ import time
 import uuid
 from pathlib import Path
 
-from . import _core, _host, AutoPhysics, Keyframe, Pose, Rigging, Timeline, Unbaking
+from . import _core, _host, AutoPhysics, Keyframe, Rigging, Timeline, Unbaking
 
 _job = globals().get('_job')
 _history = globals().get('_history', {})
@@ -44,15 +44,13 @@ def _solver_kind(offset):
 
 
 def _capture(ds, frames):
+    from . import Sampling
     bv = ds.behaviour_viewer()
-    result = {}
-    for point in bv.get_behaviours('Point'):
-        obj = bv.get_behaviour_owner(point)
-        data = Pose._data_id(ds, obj, 'Transform', 'global_position')
-        result[str(obj)] = [tuple(map(float, Pose._read_value(ds, data, i))) for i in frames]
-    if not result or not all(math.isfinite(v) for rows in result.values() for xyz in rows for v in xyz):
-        raise ValueError('Need finite character point samples')
-    return result
+    ids = list(dict.fromkeys(str(bv.get_behaviour_owner(point)) for point in bv.get_behaviours('Point')))
+    if not ids:
+        raise ValueError('Need character points')
+    data = Sampling.capture(ids, frames=frames, space='global', channels=['position'], scene=ds)
+    return {key: track['values']['position'] for key, track in data['tracks'].items()}
 
 
 def _result(job, status, **details):
@@ -66,6 +64,70 @@ def _result(job, status, **details):
     return reply
 
 
+def _has_ref(value):
+    if isinstance(value, dict):
+        return '$ref' in value or any(_has_ref(item) for item in value.values())
+    return isinstance(value, list) and any(_has_ref(item) for item in value)
+
+
+def _validate_rig_options(options, allow_refs):
+    inspect.signature(Rigging.auto_rig).bind(**options)
+    for name in ('allow_hinge_warnings', 'create_autoposing'):
+        value = options.get(name, False)
+        if name == 'create_autoposing' and value is None:
+            continue
+        if not _deferred(value, allow_refs) and type(value) is not bool:
+            raise ValueError(name + ' must be boolean')
+
+    # A reference may resolve to None. Recheck exclusivity after resolution.
+    path, content, overrides = (None if _deferred(options.get(key), allow_refs) else options.get(key)
+                                for key in ('path', 'content', 'overrides'))
+    if path is not None and content is not None:
+        raise ValueError('Supply path or content, not both')
+    if overrides is not None:
+        if not isinstance(overrides, dict) or any(
+                not isinstance(slot, str) or not slot or
+                not (_deferred(target, allow_refs) or isinstance(target, str) and target)
+                for slot, target in overrides.items()):
+            raise ValueError('Use a map of rig slots to joint names or UUIDs')
+        if overrides and (path is not None or content is not None):
+            raise ValueError('Use overrides only with inferred templates')
+    if path is not None and (not isinstance(path, (str, os.PathLike)) or not os.fspath(path)):
+        raise ValueError('Expected a template path')
+    # Never read a template file during preflight. Inline data can be checked offline.
+    if content is not None and not (allow_refs and _has_ref(content)):
+        Rigging._quick_data(None, content)
+
+
+def _validate_start(arguments, *, allow_refs=False):
+    """Check static solver options without inspecting the active job or the host."""
+    options = arguments.copy()
+    kind = options.pop('kind')
+    mode = options.pop('mode', None)
+    timeout = options.pop('timeout', 120)
+    if not _deferred(timeout, allow_refs):
+        _validate_timeout(timeout)
+    if kind == 'rig':
+        if mode is not None and not _deferred(mode, allow_refs):
+            raise ValueError('Rig has no mode')
+        _validate_rig_options(options, allow_refs)
+        return
+    if kind in ('physics', 'ragdoll'):
+        modes = ('all', 'keys')
+        if kind == 'physics':
+            require_pro = options.pop('require_pro', False)
+            if not _deferred(require_pro, allow_refs) and type(require_pro) is not bool:
+                raise ValueError('require_pro must be boolean')
+    elif kind == 'unbaking':
+        modes = Unbaking.capabilities()['modes']
+    else:
+        raise ValueError('Expected physics, ragdoll, unbaking or rig')
+    if options:
+        raise ValueError(f'Unexpected {kind} options: {sorted(options)}')
+    if mode is not None and not _deferred(mode, allow_refs) and mode not in modes:
+        raise ValueError(f'{kind} mode must be one of {", ".join(modes)}')
+
+
 def start(kind, mode=None, timeout=120, **options):
     """Start physics or ragdoll (all/keys), unbaking or rig. Poll status(job_id).
 
@@ -74,19 +136,13 @@ def start(kind, mode=None, timeout=120, **options):
     """
     global _job
     operation = kind
+    _validate_start(dict(kind=kind, mode=mode, timeout=timeout, **options))
     _available(timeout)
-    require_pro = options.pop('require_pro', False) if operation == 'physics' else False
-    if not isinstance(require_pro,bool):
-        raise ValueError('require_pro must be boolean')
-    if operation not in ('physics','ragdoll','unbaking','rig') or (options and operation != 'rig'):
-        raise ValueError('Expected physics (optional require_pro), ragdoll, unbaking or rig with rig options')
     if _host.dialog():
         raise RuntimeError('Resolve pending dialog first')
     ds = _core.domain_scene()
     j = dict(id=uuid.uuid4().hex, operation=operation, scene=ds, deadline=time.monotonic()+timeout)
     if operation == 'rig':
-        if mode is not None:
-            raise ValueError('Rig has no mode')
         j['rig'] = Rigging.auto_rig(**options)
         if j['rig']['status']=='blocked':
             _job = j
@@ -102,7 +158,7 @@ def start(kind, mode=None, timeout=120, **options):
         j.update(frames=frames, selection=selection, mode=mode, points=_capture(ds,frames),
                  keys=Keyframe.list_keys(details=True), phase='verify')
         if operation in ('physics','ragdoll'):
-            if mode not in (None,'all','keys') or AutoPhysics.enabled():
+            if AutoPhysics.enabled():
                 raise ValueError('Start with physics off and mode all or keys')
             panel = AutoPhysics.settings()
             if panel['ragdoll.ragdoll']!=(operation=='ragdoll'):
@@ -111,7 +167,7 @@ def start(kind, mode=None, timeout=120, **options):
             if flags['all_fulcrums'] or flags['key_fulcrums']:
                 raise ValueError('Turn off the independent fulcrum visualizer first')
             j['parameters'] = panel
-            j.update(phase='solve', offset=_log().stat().st_size, require_pro=require_pro,
+            j.update(phase='solve', offset=_log().stat().st_size, require_pro=options.get('require_pro', False),
                      selected=set(ds.selector().selected().ids))
             AutoPhysics.set_enabled(True)
         else:
@@ -305,7 +361,8 @@ Timeline.info Timeline.layers Timeline.selection Timeline.current_frame Timeline
 Keyframe.list_keys Keyframe.curve Rigging.status Skeleton.joints AutoPosing.state
 AutoPhysics.state AutoPhysics.settings AutoPhysics.frame_settings AutoPhysics.point_settings
 AutoPhysics.mass_properties Animation.additive_state Animation.inbetweening Animation.inbetween_cleanup
-Animation.tween_settings Animation.foot_slide Animation.sample Unbaking.settings Pose.capture""".split())
+Animation.tween_settings Animation.foot_slide Animation.sample Unbaking.settings Pose.capture
+Pose.get_transform Pose.check_position""".split())
 
 
 def _read_args(check):

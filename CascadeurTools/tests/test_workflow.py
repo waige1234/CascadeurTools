@@ -3,7 +3,7 @@ import math
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import CascadeurTools as ct
 from CascadeurTools import AnimationDiff as D, Sampling as S, Workflow as W, Bridge, Jobs
@@ -156,6 +156,58 @@ class TestWorkflow(unittest.TestCase):
                     W.run([self.base,bad])
             execute.assert_not_called()
 
+    def test_start_rejects_bad_static_options_before_any_step(self):
+        first = dict(id='move', op='Timeline.set_frame', args=dict(frame=1))
+        ref = {'$ref':'move'}
+        with patch.object(W, '_execute') as execute:
+            for args in (dict(kind='physics', timeout=0), dict(kind='rig', mode='all'),
+                         dict(kind='physics', require_pro='False'), dict(kind=ref),
+                         dict(kind='ragdoll', mode=ref, require_pro=ref),
+                         dict(kind='unbaking', mode='all', timeout=ref),
+                         dict(kind='rig', content={'$ref':'missing'})):
+                steps = [first, dict(id='job', op='Jobs.start', args=args)]
+                with self.subTest(args=args):
+                    with self.assertRaises(ValueError):
+                        ct.validate(dict(op='Workflow.run', args=dict(steps=steps)))
+                    with self.assertRaises(ValueError):
+                        W.run(steps)
+            execute.assert_not_called()
+
+    def test_start_resolves_dynamic_options_before_accessing_host(self):
+        zero = {'$ref':'base', 'path':['frames', 0]}
+        number = {'$ref':'base', 'path':['frames', 1]}
+        name = {'$ref':'base', 'path':['tracks', 'id', 'name']}
+        boolean = {'$ref':'diff', 'path':['ok']}
+        row = {'Bone name':'hand_l', 'Joint name':name}
+        content = {'Document':[{'Sections':[{'Names':[row]}]}]}
+        def plan(**args):
+            return [self.base, self.diff, dict(id='job', op='Jobs.start', args=args)]
+        with patch.object(Jobs, '_job', None), patch.object(Jobs, '_history', {}), \
+                patch.object(Jobs._host, 'dialog', return_value=None) as dialog, \
+                patch.object(Jobs._core, 'domain_scene', return_value=Mock()) as scene, \
+                patch.object(Jobs.Rigging, 'auto_rig', autospec=True,
+                             return_value=dict(status='completed')) as rig, \
+                patch.object(Jobs.Rigging, 'status', return_value=dict(rig_mode=False, rigs=['rig'])):
+            for args in (dict(kind='physics', timeout=zero), dict(kind='ragdoll', mode=name),
+                         dict(kind='physics', require_pro=number), dict(kind='rig', content=name),
+                         dict(kind='rig', create_autoposing=number),
+                         dict(kind='rig', path=name, content=content)):
+                with self.subTest(args=args):
+                    report = W.run(plan(**args))
+                    self.assertEqual(report['stopped_at'], 'job')
+                    self.assertEqual(report['completed'], 2)
+            dialog.assert_not_called()
+            scene.assert_not_called()
+            rig.assert_not_called()
+            pending = W.run(plan(kind='rig', timeout=number, content=content,
+                                 allow_hinge_warnings=boolean))
+            self.assertEqual(pending['status'], 'pending')
+            self.assertTrue(W.advance(pending['job_id'])['ok'])
+            rig.assert_called_once()
+            self.assertTrue(rig.call_args.kwargs['allow_hinge_warnings'])
+            rows = rig.call_args.kwargs['content']['Document'][0]['Sections'][0]['Names']
+            self.assertEqual(rows[0]['Joint name'], 'hand')
+
     def test_submit_rejects_invalid_plan_before_any_step(self):
         check = dict(op='Timeline.info', path=['frame'], equals=2)
         job = dict(op='Timeline.set_frame', args=dict(frame=2), checks=[check])
@@ -254,6 +306,18 @@ class TestWorkflow(unittest.TestCase):
                 W.save(steps,path)
             with self.assertRaises(ValueError):
                 W.save(steps,path.with_suffix('.py'))
+
+    def test_load_rejects_ambiguous_workflow(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / 'workflow.json'
+            sample = '{"format":"CascadeurTools.Workflow/1","steps":[{"id":"a","op":"Scene.info"}]}'
+            path.write_text(sample, encoding='utf-8-sig')
+            self.assertEqual(W.load(path), [dict(id='a', op='Scene.info')])
+            for text in [sample.replace('"op":', '"op":"Scene.undo","op":'),
+                         sample.replace('"steps":', '"unknown":true,"steps":'), '[]']:
+                path.write_text(text, encoding='utf8')
+                with self.assertRaises(ValueError):
+                    W.load(path)
 
     def test_continue(self):
         def dispatch(kind):

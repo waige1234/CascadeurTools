@@ -6,6 +6,7 @@ Never retry a timed out write automatically: completion can be uncertain.
 from __future__ import annotations
 
 import ast
+import http.client
 import time
 import json
 import urllib.error
@@ -42,7 +43,7 @@ def _request(path, payload=None, base_url='http://127.0.0.1:8765', timeout=35):
     try:
         with opener.open(request, timeout=timeout) as response:
             return json.load(response)
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException) as exc:
         raise BridgeError('Cascadeur request failed; check Scripts > MCP > Start script server. '
                           'Do not automatically retry mutations: execution outcome may be unknown. ' + str(exc)) from exc
 
@@ -71,15 +72,32 @@ def run_script(code, base_url='http://127.0.0.1:8765', timeout=35):
     """
     response = _request('/mcp', {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                         'params': {'name': 'run_script', 'arguments': {'code': code}}}, base_url, timeout)
-    if 'error' in response:
+    if isinstance(response, dict) and 'error' in response:
         raise BridgeError(str(response['error']))
-    result = response.get('result', {})
-    blocks = [b['text'] for b in result.get('content', []) if b.get('type') == 'text']
-    if len(blocks) != 1:
-        raise BridgeError('Unexpected MCP response: ' + repr(response))
-    envelope = json.loads(blocks[0])
-    if result.get('isError') or not envelope.get('ok'):
-        raise BridgeError(envelope.get('error', str(envelope)))
+    invalid = 'Invalid MCP response. Execution outcome unknown. Do not replay mutations.'
+    if (not isinstance(response, dict) or response.get('jsonrpc') != '2.0'
+            or type(response.get('id')) is not int or response['id'] != 1):
+        raise BridgeError(invalid)
+    result = response.get('result')
+    if not isinstance(result, dict) or type(result.get('isError', False)) is not bool:
+        raise BridgeError(invalid)
+    blocks = result.get('content')
+    if (not isinstance(blocks, list) or len(blocks) != 1 or not isinstance(blocks[0], dict)
+            or blocks[0].get('type') != 'text' or not isinstance(blocks[0].get('text'), str)):
+        raise BridgeError(invalid)
+    try:
+        from . import _loads
+        envelope = _loads(blocks[0]['text'])
+    except ValueError as exc:
+        raise BridgeError(invalid) from exc
+    if not isinstance(envelope, dict) or type(envelope.get('ok')) is not bool:
+        raise BridgeError(invalid)
+    if result.get('isError') or not envelope['ok'] or envelope.get('error'):
+        raise BridgeError(str(envelope.get('error') or 'Cascadeur rejected the script'))
+    messages = envelope.get('messages', [])
+    if (not isinstance(envelope.get('value'), str) or not isinstance(messages, list)
+            or any(not isinstance(message, dict) for message in messages)):
+        raise BridgeError(invalid)
     return envelope
 
 
@@ -95,50 +113,88 @@ def run(request, base_url='http://127.0.0.1:8765', timeout=35, root=None, envelo
     try:
         result = ast.literal_eval(response.get('value', ''))
     except (SyntaxError, ValueError) as exc:
-        raise BridgeError('Unexpected server result; inspect response: ' + repr(response)) from exc
+        raise BridgeError('Invalid script value. Check the scene before issuing another request.') from exc
     errors = [m for m in response.get('messages', []) if 'error' in str(m.get('level', '')).lower()]
     if errors:
         raise BridgeError('Cascadeur logged errors: ' + json.dumps(errors, ensure_ascii=False))
     return {'result': result, 'messages': response.get('messages', [])} if envelope else result
 
 
-def wait(job_id, interval=0.5, **connection):
-    """External Python only. Poll one job; never resend a failed request."""
-    if type(interval) not in (int,float) or not 0.1 <= interval <= 30:
-        raise ValueError('interval must be 0.1 to 30 seconds')
-    if 'envelope' in connection:
-        raise ValueError('wait expects plain results')
+def _poll_options(interval, max_polls, connection):
+    if (type(interval) not in (int, float) or not .1 <= interval <= 30
+            or connection.get('envelope', False) is not False):
+        raise ValueError('Use plain results and an interval of 0.1 to 30 seconds')
+    if max_polls is not None and (type(max_polls) is not int or max_polls < 1):
+        raise ValueError('max_polls must be a positive integer or None')
+
+
+def _receipt(value, *, workflow=False, expected=None):
+    statuses = ('pending', 'completed', 'stopped') if workflow else (
+        'pending', 'completed', 'blocked', 'failed', 'timeout', 'cancelled')
+    if not isinstance(value, dict) or value.get('status') not in statuses:
+        raise BridgeError('Invalid asynchronous receipt. Check active jobs and history before continuing.')
+    if value['status'] == 'completed' and value.get('ok', True) is not True:
+        raise BridgeError('Conflicting completion receipt. Check job history before continuing.')
+    if not workflow or value['status'] == 'pending':
+        job_id = value.get('job_id')
+        if not isinstance(job_id, str) or not job_id or expected is not None and job_id != expected:
+            raise BridgeError('Missing or mismatched job ID. Do not resend the operation.')
+    return value
+
+
+def _poll(job_id, workflow, interval, max_polls, connection):
+    if not isinstance(job_id, str) or not job_id:
+        raise ValueError('Expected a nonempty job ID')
+    op = 'Workflow.advance' if workflow else 'Jobs.status'
+    count = 0
     while True:
-        result = run({'op':'Jobs.status','args':{'job_id':job_id}}, **connection)
+        result = run({'op': op, 'args': {'job_id': job_id}}, **connection)
+        # A workflow can move on to a second job during one advance.
+        _receipt(result, workflow=workflow, expected=None if workflow else job_id)
+        count += 1
         if result['status'] != 'pending':
             return result
+        if count == max_polls:
+            return dict(result, stopped='poll_limit', client_polls=count)
+        job_id = result['job_id']
         time.sleep(interval)
 
 
-def run_job(operation, mode=None, timeout=120, **options):
+def wait(job_id, interval=0.5, *, max_polls=None, **connection):
+    """Poll a job without resubmitting. A poll limit leaves a pending job untouched."""
+    _poll_options(interval, max_polls, connection)
+    return _poll(job_id, False, interval, max_polls, connection)
+
+
+def run_job(operation, mode=None, timeout=120, *, max_polls=None, **options):
     """External Python: start and verify one operation via the existing local MCP."""
-    job = run({'op':'Jobs.start','args':dict(kind=operation,mode=mode,timeout=timeout,**options)})
-    return wait(job['job_id']) if job['status']=='pending' else job
+    _poll_options(.5, max_polls, {})
+    job = _receipt(run({'op':'Jobs.start','args':dict(kind=operation,mode=mode,timeout=timeout,**options)}))
+    return wait(job['job_id'], max_polls=max_polls) if job['status']=='pending' else job
 
 
-def run_verified(op, checks, args=None, stable=2, timeout=120, interval=.5):
+def run_verified(op, checks, args=None, stable=2, timeout=120, interval=.5, *, max_polls=None):
     """External Python only. Submit once and wait for an observed terminal receipt."""
-    if type(interval) not in (int,float) or not .1<=interval<=30:
-        raise ValueError('interval must be 0.1 to 30 seconds')
+    _poll_options(interval, max_polls, {})
     request = dict(op=op,checks=checks,args=args,stable=stable,timeout=timeout)
-    first = run({'op':'Jobs.submit','args':request})
-    return wait(first['job_id'],interval) if first['status']=='pending' else first
+    first = _receipt(run({'op':'Jobs.submit','args':request}))
+    return wait(first['job_id'],interval,max_polls=max_polls) if first['status']=='pending' else first
 
 
-def run_workflow(steps, interval=.5, **connection):
+def resume_workflow(job_id, interval=.5, *, max_polls=None, **connection):
+    """Advance an existing workflow using its current job ID. Never dispatch Workflow.run."""
+    _poll_options(interval, max_polls, connection)
+    return _poll(job_id, True, interval, max_polls, connection)
+
+
+def run_workflow(steps, interval=.5, *, max_polls=None, **connection):
     """External only. Dispatch once, then advance pending jobs on separate MCP requests."""
-    if type(interval) not in (int,float) or not .1 <= interval <= 30 or connection.get('envelope'):
-        raise ValueError('Use plain results and an interval of 0.1 to 30 seconds')
-    result = run({'op':'Workflow.run','args':{'steps':steps}}, **connection)
-    while result['status']=='pending':
-        time.sleep(interval)
-        result = run({'op':'Workflow.advance','args':{'job_id':result['job_id']}}, **connection)
-    return result
+    _poll_options(interval, max_polls, connection)
+    result = _receipt(run({'op':'Workflow.run','args':{'steps':steps}}, **connection), workflow=True)
+    if result['status'] != 'pending':
+        return result
+    time.sleep(interval)
+    return resume_workflow(result['job_id'], interval, max_polls=max_polls, **connection)
 
 
 def run_recovery(path, token, *, max_requests=20, budget=120, interval=.25,
@@ -174,19 +230,18 @@ def run_recovery(path, token, *, max_requests=20, budget=120, interval=.25,
     return dict(event, requests=max_requests, stopped='limit')
 
 
-def run_queue(tasks, interval=.5):
-    """Run verified tasks in order. Stop at any non-completion; never replay on errors."""
-    import inspect
+def run_queue(tasks, interval=.5, *, max_polls=None):
+    """Validate the entire queue first. Limit polls per job and stop at the first non-completion."""
+    from . import _loads, validate
+    _poll_options(interval, max_polls, {})
     if not isinstance(tasks,list) or not tasks:
         raise ValueError('Provide a nonempty list of Jobs.submit argument dictionaries')
-    json.dumps(tasks,allow_nan=False)
-    for task in tasks:
-        if not isinstance(task,dict):
-            raise ValueError('Expected task object')
-        inspect.signature(run_verified).bind(**task,interval=interval)
+    # Validate a private snapshot of exactly what can be sent to the host.
+    tasks = _loads(json.dumps(tasks, allow_nan=False))
+    validate({'batch': [{'op': 'Jobs.submit', 'args': task} for task in tasks]})
     receipts = []
     for task in tasks:
-        receipt = run_verified(**task,interval=interval)
+        receipt = run_verified(**task,interval=interval,max_polls=max_polls)
         receipts.append(receipt)
         if receipt['status']!='completed':
             break

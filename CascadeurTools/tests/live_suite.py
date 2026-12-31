@@ -64,6 +64,76 @@ def _native(kind):
     return result
 
 
+def _requests():
+    """Check query projections and invalid plans on the actual motion copy."""
+    import json
+    from .. import Keyframe, Workflow, catalog, execute, validate
+    _idle()
+    if h._state['kind'] != 'motion' or Timeline.current_frame() != 0 or Workflow.active():
+        raise RuntimeError('Expected a fresh motion fixture at frame zero')
+    rows = []
+    for bounds in ({}, dict(first=1, last=1), dict(first=32, last=123)):
+        full = Keyframe.list_keys(**bounds)
+        small = Keyframe.list_keys(summary=True, **bounds)
+        assert len(full) == len(small) == Timeline.info()['layer_count']
+        expected = {r['layer_id']: (r['name'], len(r['frames']), min(r['frames'], default=None),
+                                    max(r['frames'], default=None)) for r in full}
+        assert expected == {r['layer_id']: (r['name'], r['count'], r['first'], r['last']) for r in small}
+        sizes = [len(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode())
+                 for data in (full, small)]
+        rows.append(dict(bounds=bounds, keys=sum(r['count'] for r in small), bytes=sizes))
+    assert catalog('Keyframe', names_only=True) == [r['op'] for r in catalog('Keyframe')]
+    old = Jobs.history(1)
+    move = dict(op='Timeline.set_frame', args=dict(frame=7))
+    bad = dict(op='Jobs.submit', args=dict(op='Timeline.set_frame', args=dict(frame=2),
+               checks=[dict(op='Timeline.info', changed=False)]))
+    solver = dict(op='Jobs.start', args=dict(kind='physics', timeout=0))
+    plans = [dict(op='Scene.info', batch=[move]), dict(batch=[move], stop_on_error=None),
+             dict(batch=[move], stop_on_eror=False), dict(batch=[]), dict(batch=[move, bad]),
+             dict(batch=[move, solver]), '{"op":"Timeline.set_frame","args":{"frame":4,"frame":5}}',
+             '{"op":"Timeline.set_frame","args":{"frame":1e999}}']
+    for tail in (bad, solver):
+        steps = [dict(move, id='move'), dict(tail, id='invalid')]
+        plans.append(dict(op='Workflow.run', args=dict(steps=steps)))
+    for plan in plans:
+        for fn in (validate, execute):
+            try:
+                fn(plan)
+            except (TypeError, ValueError):
+                pass
+            else:
+                raise AssertionError('Invalid request accepted')
+        assert Timeline.current_frame() == 0 and Jobs.history(1) == old and not Jobs.active()
+    steps = [dict(op='Timeline.set_frame', args=dict(frame=-1)), move]
+    for stop, count, target in ((True, 1, 0), (False, 2, 7)):
+        report = execute(dict(batch=steps, stop_on_error=stop))
+        assert not report['ok'] and report['completed'] == count and Timeline.current_frame() == target
+    Timeline.set_frame(0)
+    return h.record('requests', dict(ranges=rows, invalid=len(plans), frame=Timeline.current_frame()))
+
+
+def _request_job():
+    from .. import execute
+    _idle()
+    assert Timeline.current_frame() == 0
+    result = execute(dict(op='Jobs.submit', args=dict(op='Timeline.set_frame', args=dict(frame=12),
+                          checks=[dict(op='Timeline.info', path=['frame'], equals=12, tolerance=0),
+                                  dict(op='Scene.info', path=['frame'], changed=True)], stable=2)))
+    h._state['job_id'] = result['job_id']
+    assert result['status'] == 'pending'
+    return h.record('request_job', result)
+
+
+def _request_verify():
+    _idle()
+    result = Jobs.status(h._state['job_id'])
+    assert result['status'] == 'completed' and result['consecutive'] == 2
+    assert result['observed'] == [12, 12] and Timeline.current_frame() == 12
+    Timeline.set_frame(0)
+    assert Timeline.current_frame() == 0
+    return h.record('request_verify', result)
+
+
 def _unbaked():
     result = h.compare('unbaking')
     assert result['keys'][0]>result['keys'][1]>0
@@ -98,6 +168,7 @@ def _stage(key):
         'read_model':lambda:actions.imports('Model'),
         **{k:getattr(audit,k) for k in 'inventory native groups layouts display toolbar options sections mirror reverse constraints create point_drivers'.split()},
         'dispatch':_job_start, 'poll':_poll, 'negative':_negative, 'timeout':_timeout,
+        'request_checks':_requests, 'request_job':_request_job, 'request_verify':_request_verify,
         'controllers':precision.controls,'pose':precision.full_pose,'verify_pose':precision.verify,
         'animation_setup':animation.setup,'editing':animation.editing,'tweens':animation.tweens,
         'keys':advanced.keys,'curves':advanced.curves,'controls':physics.controls,

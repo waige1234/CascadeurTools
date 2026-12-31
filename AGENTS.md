@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+队列用 `Bridge.run_queue`，先校验全部任务，执行中首个未完成项会阻止后续派发。外部轮询可传 `max_polls`，到限时检查 `stopped` 与 `job_id`。单任务用 `Bridge.wait`，工作流用 `Bridge.resume_workflow`，均须确认原场景和编号。验收位置用 `Pose.check_position` 读回 `distance` 与 `matched`，不自动重放写操作。见[队列与继续等待](CascadeurTools/README.md#队列与继续等待)。
+
 按需读取。先用 `ct.catalog(module="Pose", names_only=True)` 筛选，再用 `ct.help("Pose.capture")` 查参数。长动画先用 `ct.Keyframe.list_keys(summary=True)` 或 [精简检查示例](CascadeurTools/examples/inspect_compact.json)。可用 `ct.validate(request)` 或 `--validate` 离线检查请求。批处理遇到异常默认停止，具体效果仍要检查回执和实际场景。
 
 可选 [Windows 线程调度](CascadeurTools/InteractiveIK.md#可选的-windows-线程调度) 仅用于独立空闲宿主。在已匹配 Qt 及 TBB 接口 11103 且自行编译两个模块的 Windows x64 混合架构机器，先预检下述参数并加 parallel_limit=6。临时更改 GUI 调度和宿主内 TBB 并行上限。默认 0。停止或中断检查 scheduler_restored，勿同时运行其他任务。900 帧有连续通过记录，长拖动仍偶发迟到。

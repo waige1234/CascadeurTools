@@ -17,7 +17,7 @@ IK.chain IK.jacobian IK.frames IK.pole IK.point_on_frame IK.connection IK.rotati
 CurveOptimization.denoise CurveOptimization.reduce_keys FootIK.solve AdvancedRetarget.transfer
 """.split())
 _READ = frozenset("""
-Pose.get_transform Pose.capture Pose.capture_character Pose.compare_character
+Pose.get_transform Pose.check_position Pose.capture Pose.capture_character Pose.compare_character
 Scene.current Scene.objects Timeline.info Timeline.layers Keyframe.list_keys Keyframe.curve
 Animation.sample Animation.cycles Sampling.capture AdvancedRetarget.verify Contact.measure
 """.split())
