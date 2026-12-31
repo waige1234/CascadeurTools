@@ -236,6 +236,128 @@ def _calibrate_legs(reference,slots,parents,tracks):
     return changes
 
 
+def _reach_offset(source, current, knee=False):
+    """Estimate the axial shift needed to recover a near-extended hinge."""
+    import numpy as np
+    a,b,c = np.asarray(source,float)
+    x,y,z = np.asarray(current,float)
+    if not np.isfinite([a,b,c,x,y,z]).all():
+        return None
+    norm = np.linalg.norm
+    u,v = norm(x-y),norm(y-z)
+    length = u+v
+    span = norm(z-x)
+    limit = min(.0005, length*1.e-5)
+    if (min(u,v)<1.e-5 or span<length*.9999 or norm(c-a)<length*.99985
+            or max(abs(norm(b-a)-u),abs(norm(c-b)-v),norm(a-x),norm(c-z))>limit):
+        return None
+    axis = (z-x)/span
+    height = norm(np.cross(b-a,c-a))/norm(c-a)
+    actual = norm(np.cross(y-x,axis))
+    # With cosine law near extension, rounding the wrist to one float32
+    # coordinate can shift the solved elbow by hundredths of a scene unit.
+    delta = (actual**2-height**2)*.5*(1/u+1/v)
+    if not np.isfinite(delta) or abs(delta)>limit:
+        return None
+    # A knee may be offset sideways from its hinge plane. Its radial height
+    # can remain nearly constant even as the bend changes. Only consider
+    # knees already identified by the multi-frame bind calibration.
+    if knee:
+        if norm(y-b)<.005 or (delta<0 and abs(delta)<length*1.e-7):
+            return None
+    elif (abs(height-actual)<.0045 or (delta<0 and abs(delta)<length*5.e-7)
+          or abs(height-actual)<.8*norm(y-b)):
+        return None
+    return axis,float(delta),float(limit)
+
+
+def _tip_drivers(ds,tip):
+    from . import Actions
+    bv = ds.behaviour_viewer()
+    boxes = []
+    for bh in bv.get_behaviours('RigAdditionalInfo'):
+        joint = bv.get_behaviour_reference(bh,'joint')
+        if not joint.is_null() and str(bv.get_behaviour_owner(joint))==tip:
+            boxes.append(bv.get_behaviour_owner(bh))
+    if len(boxes)!=1:
+        return None
+    try:
+        return Actions._box_points(bv,boxes[0])
+    except ValueError:
+        return None  # This template did not generate a complete tip triangle.
+
+
+def _refine_reach(baseline,chains,knee=False):
+    """Translate only keyed, unlocked tip triangles. Keep the input clip as reference."""
+    from . import Pose, IK, Sampling, AnimationDiff, Actions
+    import numpy as np
+    if not chains:
+        return []
+    ds = _core.domain_scene()
+    current = Sampling.capture([key for keys in chains.values() for key in keys],space='global')['tracks']
+    prepared = []
+    for side,keys in chains.items():
+        def positions(tracks,f):
+            return [tracks[k]['values']['position'][f] for k in keys]
+        drivers = _tip_drivers(ds,keys[2])
+        if not drivers:
+            continue
+        for f in baseline['frames']:
+            goal = positions(baseline['tracks'],f)
+            actual = positions(current,f)
+            reach = _reach_offset(goal,actual,knee)
+            if reach is None:
+                continue
+            pose = IK._Pose(f)
+            try:
+                tri = pose.triangle(drivers)
+                pose._validate_tracks(tri,False)
+            except ValueError:
+                continue
+            if np.linalg.norm(pose.initial[tri[0]]-actual[2])>.001:
+                continue
+            prepared.append((side,keys,f,pose,tri,reach))
+    if not prepared:
+        return []
+    IK._ready(ds)
+    _core._check_relaxation()
+    Actions._ik_unique_frames(ds.behaviour_viewer(),[])
+    def correct(model,update,su):
+        rows = []
+        for side,keys,f,pose,tri,(axis,shift,limit) in prepared:
+            def apply(offset):
+                writes = [(pose.data[k],Pose._vector(pose.initial[k]+axis*offset)) for k in tri]
+                Pose._apply_transforms(ds,model,su,f,writes)
+            def error():
+                def diff(key,ch):
+                    ref = baseline['tracks'][key]['values'][ch][f]
+                    return AnimationDiff._distance(ch,ref,Pose.get_transform(key,frame=f)[ch])
+                return [diff(k,ch) for k in keys[1:] for ch in ('position','rotation')]
+            before = error()
+            chosen = 0.
+            best = before
+            last = None
+            # Evaluate a bounded neighborhood around the analytic estimate.
+            # Require simultaneous position and rotation improvement.
+            for step in (0,1,-1,2,-2,3,-3,4,-4):
+                trial = shift + step * limit * .04
+                if abs(trial)>limit:
+                    continue
+                apply(trial)
+                last = trial
+                errors = error()
+                if (errors[0]<best[0] and errors[1]<best[1] and
+                        errors[2]<limit and errors[3]<.002):
+                    best,chosen = errors,trial
+                    if best[0]<(.001 if knee else .002):
+                        break
+            if chosen!=last:
+                apply(chosen)
+            rows.append(dict(side=side,frame=f,offset=chosen,before=before))
+        return rows
+    return _core.edit('Refine extended knees' if knee else 'Refine extended elbows',correct,ds)
+
+
 def _bind_plan(encoded,rows,ids):
     from . import Controller, Sampling, Timeline, Pose
     from common.math_operations import get_pos_rot_from_matrix
@@ -318,7 +440,11 @@ def _bind_plan(encoded,rows,ids):
     for k,m in reference.items():
         p,r = get_pos_rot_from_matrix(m)
         transforms.append(dict(object=k,space='global',position=_core.jsonable(p),rotation=Pose._quaternion(r)))
-    plan = dict(primary=primary,bind_joints=count,meshes=meshes,props=props,
+    arms = {side:[slots[n+'_'+side] for n in ('arm','forearm','hand')] for side in 'lr'}
+    legs = {s:[slots[n+'_'+s] for n in ('thigh','calf','foot')] for s in 'lr'
+            if changes.get('calf_'+s,{}).get('samples',0)>1}
+    plan = dict(primary=primary,bind_joints=count,meshes=meshes,props=props,arms=arms,
+                calibrated_legs=legs,
                 leg_calibration=changes,torso_joints=[slots['arm_l'],slots['arm_r']],
                 hinges_before=before,hinges_bind=after,feet=[slots['foot_l'],slots['foot_r']])
     return plan,transforms,props_base
@@ -334,11 +460,14 @@ def bind_plan(path=None, content=None, overrides=None):
 
 
 def _prepare_bind(encoded,rows,ids):
-    from . import AnimationDiff, IKConstraints, Sampling, Timeline
+    from . import AnimationDiff, IK, IKConstraints, Sampling, Timeline
     ds = _core.domain_scene()
     if (_core.csc().additive_layers.get_manager(ds).get_stacked_layers_count()
             or IKConstraints._busy() or IKConstraints.status()['active']):
         raise ValueError('Require an idle character without active IK or additive layers')
+    # Reject an incompatible solver before separating props or entering the
+    # native rigging tool. The final hand/foot corrections also use this gate.
+    IK._ready(ds)
     plan,spec,props = _bind_plan(encoded,rows,ids)
     baseline = {space:Sampling.capture(space=space,channels=['position','rotation','scale'])
                 for space in ('global','local')}
@@ -413,6 +542,28 @@ def _verify_bind(context):
             leg = measure(*(Sampling._subset(s,knees,None) for s in (base,after)),
                           rotation=.2 if space=='local' else .1)
             report[space]['calibrated_knees'] = leg['metrics']
+        elbows = [chain[1] for chain in plan['arms'].values()]
+        arm = measure(*(Sampling._subset(s,elbows,None) for s in (base,after)),
+                      rotation=.2 if space=='local' else .1)
+        report[space]['forearms'] = arm['metrics']
+        if space!='global':
+            continue
+        for group,chains in [('arm_corrections',plan['arms']),('knee_corrections',plan['calibrated_legs'])]:
+            checks = []
+            for row in context[group]:
+                f = row['frame']
+                keys = chains[row['side']]
+                def observed(k,ch):
+                    return AnimationDiff._distance(ch,base['tracks'][k]['values'][ch][f],
+                                                   after['tracks'][k]['values'][ch][f])
+                errors = [observed(k,ch) for k in keys[1:] for ch in ('position','rotation')]
+                # Committing can recalculate a nearly straight hinge. Check
+                # the committed clip, including the wrist or foot, after the solve.
+                valid = (errors[0]<=row['before'][0]+.001 and errors[1]<=row['before'][1]+.003
+                         and errors[2]<=.001 and errors[3]<=.005)
+                checks.append(dict(row,observed=errors,ok=valid))
+                ok &= valid
+            report[group] = checks
     return dict(report,ok=ok)
 
 
@@ -453,6 +604,9 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
                   warning=dialog[0] if dialog else None,observed=observed)
     if use_bind_pose:
         try:
+            baseline = context['baseline']['global']
+            context['arm_corrections'] = _refine_reach(baseline,context['plan']['arms'])
+            context['knee_corrections'] = _refine_reach(baseline,context['plan']['calibrated_legs'],True)
             result['bind'] = _verify_bind(context)
             if not result['bind']['ok']:
                 result.update(status='partial',applied=True)

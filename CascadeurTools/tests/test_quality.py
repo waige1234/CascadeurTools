@@ -115,6 +115,52 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_bezier_option_is_explicit_and_editable_only(self):
+        with patch.object(C,'_reduce') as write:
+            for options in [dict(bezier_fk=True),dict(mode='editable',bezier_fk=1)]:
+                with self.assertRaisesRegex(ValueError,'bezier_fk'):
+                    ct.Unbaking.reduce(['a'],0,20,**options)
+            write.assert_not_called()
+
+    def test_smooth_fk_keeps_boundaries_parent_frames_and_max_gap(self):
+        frames = list(range(30,99))
+        curves = [('position',[[i*i*.01,1,0] for i in range(len(frames))]),
+                  ('rotation',[quat(i%2*360) for i in frames])]
+        limits = dict(rotation=.1,position=.05)
+        fixed = {30,51,98}
+        plan = dict(remove=[41,42])
+        self.assertFalse(C._smooth_fk(frames,curves,limits,plan,fixed,{75},1))
+        added = C._smooth_fk(frames,curves,limits,plan,fixed,{75},2)
+        self.assertGreater(len(added),2)
+        self.assertEqual(plan['remove'],[])
+        self.assertTrue(all(abs(f-k)>2 for f in added for k in fixed|{75}))
+        self.assertTrue(all(b-a>=2 for a,b in zip(added,added[1:])))
+
+    def test_cubic_does_not_replace_more_efficient_linear_keys(self):
+        frames = list(range(32))
+        curves = [('position',[[f,0.,0.] for f in frames])]
+        plan = dict(remove=frames[1:-1])
+        self.assertEqual(C._smooth_fk(frames,curves,dict(position=.05),plan,{0,31},set(),None),[])
+        self.assertEqual(plan['remove'],frames[1:-1])
+        # A large second difference must not pass even on a perfect quadratic.
+        curves = [('position',[[f*f,0.,0.] for f in frames])]
+        self.assertEqual(C._smooth_fk(frames,curves,dict(position=.05),dict(remove=[]),{0,31},set(),None),[])
+
+    def test_bezier_plan_reports_real_intervals_and_total(self):
+        frames = list(range(34))
+        data = sample([.08*f*f for f in frames])
+        fk = {k:dict(v) for k,v in data['tracks'].items()}
+        with patch.object(ct.Sampling,'capture',return_value=dict(tracks=fk)):
+            args = (frames,dict(joints=data),{'A':{'a'}},{'A':{}},
+                    dict(position=.05,rotation=.1,scale=.0001,scalar=.001),{0,33},None)
+            original = C._editable_plan(*args)
+            alt = C._editable_plan(*args,bezier_fk=True)
+        self.assertEqual(original['planned_sections'],0)
+        layer = alt['layer_plans']['A']
+        self.assertEqual([a+1 for a in layer['bezier_starts']],layer['remove'])
+        self.assertEqual(len(layer['remove']),alt['planned_sections'])
+        self.assertFalse(set(layer['keep']) & set(layer['remove']))
+
     def test_quiet_hinges_check_only_target_range_and_all_controls(self):
         frames = [1,2,3]
         joints = sample([5,0,.002,0,5])
@@ -182,6 +228,63 @@ class Curves(unittest.TestCase):
         joints = sample([0]*3,[0,.06,0])['tracks']
         self.assertTrue(C._fk_guard(joints,['a'],[7,8,9],.1,{1})(0,2))
         self.assertFalse(C._fk_guard(joints,['a'],[7,8,9],.1,{8})(0,2))
+
+    def test_fk_composes_opposing_rotation_errors_and_checks_lever_arm(self):
+        joints = sample([1.]*3,[0,-.08,0])['tracks']
+        joints['base']['values']['rotation'][1] = [-x for x in quat(.08)]
+        # Opposing local deviations cancel in the child orientation. A long
+        # segment still amplifies its parent's small angular displacement.
+        def fits():
+            return C._fk_guard(joints,['a','base'],[5,6,7],.1,set(),.05)(0,2)
+        self.assertTrue(fits())
+        joints['a']['values']['position'] = [[0,100,0]]*3
+        self.assertFalse(fits())
+
+    def test_paired_hinge_requires_complete_spans_and_respects_frame_offset(self):
+        frames = list(range(20,29))
+        body = dict(keep=[20,21,22,24,25,26,27,28],remove=[23])
+        tip = dict(keep=[20,22,24,28],remove=[21,23,25,26,27])
+        # A localized error in 24..28 must preserve that entire pole span.
+        curves = [('scalar',[[v] for v in (0.,0.,0.,0.,0.,0.,.002,0.,0.)])]
+        def plan():
+            return C._paired_hinge_plan(frames,curves,dict(scalar=.001),4,body,tip)
+        self.assertEqual(plan()['remove'],[21,23])
+        tip['remove'].remove(23)
+        self.assertIsNone(plan())
+
+    def test_pole_and_hand_can_share_safe_spans_with_selected_fk_descendants(self):
+        frames = [5,6,7,8,9]
+        def row(parent,x,y=0):
+            return dict(parent=parent,values=dict(position=[[x,y,0]]*10))
+        joints = {'base':row(None,0),'bend':row('base',40,40),'tip':row('bend',80),
+                  'finger':row('tip',81),'end':row('finger',82)}
+        points = {'hand':row('pole',80),'pole':row(None,40,40),'control':row(None,0)}
+        # Prevent synchronized deletion. No local spike should affect either
+        # tip or pole, except that frame 7 is explicitly protected.
+        points['control']['values']['position'] = [[i%2,0,0] for i in range(10)]
+        data = dict(joints=dict(tracks=joints),points=dict(tracks=points))
+        layers = dict(hinge={'bend','pole'},target={'tip','hand'},fk={'finger','end'})
+        local = sample([0.]*5,[0,.06,0,0,0])['tracks']
+        local['a']['parent']='tip'
+        local['base']['parent']='finger'
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        def plans(retained=()):
+            with patch.object(ct.Sampling,'capture',return_value=dict(
+                    tracks={'finger':local['a'],'end':local['base']})):
+                return C._editable_plan(frames,data,layers,{k:{} for k in layers},limits,
+                                        {5,7,9},2,{'bend','pole'},retained_controls=retained)['layer_plans']
+        p = plans()
+        self.assertTrue(p['hinge']['paired'])
+        self.assertEqual(p['hinge']['remove'],[6,8])
+        self.assertEqual(p['target']['remove'],[6,8])
+        self.assertEqual(p['fk']['remove'],[8])  # Parent reserves its own motion at 6.
+        layers['fk'].remove('end')
+        self.assertEqual(plans()['target']['remove'],[])
+        layers['fk'].add('end')
+        del layers['hinge']
+        points['control']['values']['position'] = [[0,0,0]]*10
+        self.assertEqual(plans()['target']['remove'],[])
+        self.assertEqual(plans({'bend','pole'})['target']['remove'],[6,8])
 
     def test_ik_tip_rejects_bend_amplification_near_extension(self):
         def row(parent,positions):

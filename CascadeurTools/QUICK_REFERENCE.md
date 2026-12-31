@@ -237,7 +237,7 @@
 - `Unbaking.configure(interpolation_difference=None, fingers_difference=None, ik_preference=None, clamp_preference=None)` — 写入并回读，后三项为应用偏好。
 
 - `Unbaking.settings(scene=None)` — 读取反烘焙误差、手指误差、IK 偏好和插值偏好。
-- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False)` — 预览或减键，保留固定采样或拟合可编辑线性区间，写后核验整段。
+- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False)` — 保留固定采样或拟合可编辑区间，可选 FK 贝塞尔减键，写后核验整段。
 
 ## Jobs
 

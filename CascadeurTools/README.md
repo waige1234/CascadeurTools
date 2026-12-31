@@ -126,7 +126,7 @@ ct.FBX.selection_parents()
 
 ## 高级关键帧和时间轴
 
-已逐帧打键的角色需要减少关键帧时，先读 [人物反烘焙](Quality.md#人物反烘焙)。`Unbaking.reduce` 默认只预览。保留动作采样用 `preserve`，需要可编辑的线性插值用 `editable`。检查逐轨的 `layer_plans`、近静止铰链的 `retained_layers` 及总数 `planned_sections`，写后核对 `removed_sections` 和整片误差。
+已逐帧打键的角色需要减少关键帧时，先读 [人物反烘焙](Quality.md#人物反烘焙)。`Unbaking.reduce` 默认只预览。保留动作采样用 `preserve`，需要线性插值用 `editable`。高速动作中可额外预览 `mode="editable", bezier_fk=True`，比较逐轨的 `layer_plans`、`retained_layers` 及总数 `planned_sections`。原生贝塞尔切线需要写后核对 `removed_sections` 和整片误差。
 
 在活动人物副本中使用 `import CascadeurTools as ct`。以下名称、帧号取自 Backflip。
 

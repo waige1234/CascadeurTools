@@ -205,18 +205,22 @@ def _fidelity_base():
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
 
 
-def _reduce(mode):
+def _reduce(mode,bezier_fk=False):
     from .. import Unbaking, Keyframe
-    params = dict(layer_ids=h._state['ids'], first=0, last=123, mode=mode)
+    params = dict(layer_ids=h._state['ids'], first=0, last=123, mode=mode,bezier_fk=bezier_fk)
     plan = Unbaking.reduce(**params)
     assert plan['status']=='preview' and not plan['applied']
     h._state['plan']=plan
     result = Unbaking.reduce(**params,apply=True)
-    h.record(mode, result)
+    h.record('bezier_fk' if bezier_fk else mode, result)
     assert result['ok'] and result['remove']==plan['remove'] and result['removed_sections']>0
     if mode=='editable':
         assert result['layer_plans']==plan['layer_plans']
         assert result['removed_sections']==plan['planned_sections']
+        assert result['removed_sections']>=180
+        if bezier_fk:
+            assert result['bezier_sections']>0 and result['interpolation']=='MIXED'
+            assert sum(f<=84 for p in plan['layer_plans'].values() for f in p['remove'])>=45
     h._state['reduced_layout']=Keyframe.list_keys(details=True)
     return result['removed_sections']
 
@@ -298,6 +302,7 @@ def _stage(key):
         'request_checks':_requests, 'request_job':_request_job, 'request_verify':_request_verify,
         'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
+        'bezier_fk':lambda:_reduce('editable',True),
         'fidelity_save':_fidelity_save,'fidelity_open':h.reopen_saved,'fidelity_verify':_fidelity_verify,
         'controllers':precision.controls,'pose':precision.full_pose,'verify_pose':precision.verify,
         'animation_setup':animation.setup,'editing':animation.editing,'tweens':animation.tweens,

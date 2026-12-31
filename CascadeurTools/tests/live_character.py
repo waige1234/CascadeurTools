@@ -519,6 +519,9 @@ def quick_bind_run():
     if (result['status']!='completed' or result.get('warning')
             or result['matched']!=45 or result['prototypes']!=45):
         raise AssertionError(result)
+    changes = result['bind']['arm_corrections']
+    assert any(t['side']=='r' and t['frame']==56 and t['ok'] and
+               t['observed'][0]<.001 and t['observed'][1]<.003 for t in changes)
     return result
 
 
@@ -585,13 +588,20 @@ def quick_bind_check(reopened=False):
             metric = AnimationDiff._compare(*pair,position=.01,rotation=.02,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
+        for key,pos,rot in [('forearm_r',.009,.022),('forearm_l',.02,.05),
+                            ('hand_r',.001,.005),('hand_l',.001,.005)]:
+            pair = [dict(s,tracks={key:s['tracks'][key]}) for s in
+                    (before['joints']['global'],after['joints']['global'])]
+            metric = AnimationDiff._compare(*pair,position=pos,rotation=rot,scale=.0001,limit=1)
+            report[key] = metric['metrics']
+            ok &= metric['ok']
         for name,current in after['skin'].items():
             errors = np.linalg.norm(current-before['skin'][name],axis=2)
             frame,vertex = np.unravel_index(errors.argmax(),errors.shape)
             peak = float(errors.max())
-            report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=.1,
+            report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=.025,
                                             frame=int(frame),vertex=int(vertex))
-            ok &= peak<=.1
+            ok &= peak<=.025
         record('quick_bind_reopened' if reopened else 'quick_bind_check',dict(report,ok=ok))
         if not ok:
             raise AssertionError('Quick Rig fidelity exceeded limits, inspect quick_bind_check')

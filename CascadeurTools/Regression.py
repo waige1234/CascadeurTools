@@ -63,7 +63,7 @@ CASES = {
     'unbaking': [('motion','bake unbake poll verify_bake')],
     'placement': [('motion','place_hand poll place_verify place_restored')],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
-                 for mode in ('preserve','editable')],
+                 for mode in ('preserve','editable','bezier_fk')],
     'rig': [('rig','rig')],
     'quick_bind': [('motion','quick_bind_prepare quick_bind_run quick_bind_check '
                     'quick_bind_save fidelity_open quick_bind_reopened')],

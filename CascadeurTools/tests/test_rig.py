@@ -7,6 +7,47 @@ from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
 
 
 class BindPoseTests(unittest.TestCase):
+    def test_wrist_offset_uses_full_axis_and_recovers_elbow_height(self):
+        axis = np.array([2.,1.,-2.])/3
+        normal = np.array([1.,-2.,0.])/np.sqrt(5)
+        origin = np.array([712.,43.,-24.])
+        straight = np.array([origin,origin+29*axis,origin+54*axis])
+        bent = straight.copy()
+        bent[1] += .035*normal
+        direction,offset,bound = Rigging._reach_offset(straight,bent)
+        np.testing.assert_allclose(direction,axis)
+        self.assertAlmostEqual(offset,.035**2*.5*(1/29+1/25),places=9)
+        self.assertLess(offset,bound)
+        self.assertAlmostEqual(Rigging._reach_offset(bent,straight)[1],-offset,places=9)
+
+    def test_wrist_ignores_stretch_bent_misdirected_or_degenerate_arms(self):
+        ref = np.array([[0.,0,0],[25,0,0],[50,0,0]])
+        for height in (0,.001,1):
+            arm = ref.copy()
+            arm[1,1] = height
+            self.assertIsNone(Rigging._reach_offset(ref,arm))
+        arm = ref.copy()
+        arm[1,1] = .035
+        self.assertIsNone(Rigging._reach_offset(arm,ref-[0,.002,0]))
+        other = arm.copy()
+        other[1,1] *= -1
+        self.assertIsNone(Rigging._reach_offset(arm,other))
+        self.assertIsNone(Rigging._reach_offset(arm,np.zeros_like(arm)))
+        self.assertIsNone(Rigging._reach_offset(ref,ref*np.nan))
+
+    def test_reach_requires_unique_complete_rig_triangle(self):
+        ds = Mock()
+        bv = ds.behaviour_viewer.return_value
+        bv.get_behaviours.return_value = [Mock(),Mock()]
+        bv.get_behaviour_reference.return_value.is_null.return_value = False
+        bv.get_behaviour_owner.return_value = 'hand'
+        with patch('CascadeurTools.Actions._box_points',side_effect=ValueError('missing')) as resolve:
+            self.assertIsNone(Rigging._tip_drivers(ds,'hand'))
+            resolve.assert_not_called()
+            bv.get_behaviours.return_value = [Mock()]
+            self.assertIsNone(Rigging._tip_drivers(ds,'hand'))
+            resolve.assert_called_once()
+
     def test_ancestry_stops_crossed_limbs_with_valid_names(self):
         paths = {}
         for suffix in ('_l','_r'):
@@ -100,6 +141,19 @@ class BindPoseTests(unittest.TestCase):
         objects[0]['parent'] = '3'
         with self.assertRaisesRegex(ValueError,'Cyclic'):
             Rigging._resolve_rows(rows,None,objects)
+
+    def test_incompatible_solver_rejected_before_prop_separation(self):
+        ds = Mock()
+        with patch('CascadeurTools._core.domain_scene',return_value=ds), \
+                patch('CascadeurTools._core.csc') as csc, \
+                patch('CascadeurTools.IKConstraints._busy',return_value=None), \
+                patch('CascadeurTools.IKConstraints.status',return_value=dict(active=False)), \
+                patch('CascadeurTools.IK._ready',side_effect=ValueError('incompatible')), \
+                patch.object(Rigging,'_bind_plan') as plan:
+            csc.return_value.additive_layers.get_manager.return_value.get_stacked_layers_count.return_value = 0
+            with self.assertRaisesRegex(ValueError,'incompatible'):
+                Rigging._prepare_bind('{}',[],[])
+            plan.assert_not_called()
 
     def test_bad_bind_fails_before_entering_rig_mode(self):
         with patch.object(Rigging,'status',return_value=dict(rig_mode=False,rigs=[],joint_count=1)), \

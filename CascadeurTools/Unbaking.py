@@ -57,8 +57,8 @@ def configure(interpolation_difference=None, fingers_difference=None, ik_prefere
 
 
 def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None,
-           scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False):
-    """Preview or unbake explicit baked tracks. Preserve samples with FIXED or fit editable LINEAR spans.
+           scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False):
+    """Preserve baked samples or fit editable LINEAR spans with optional smooth FK Bezier spans.
 
     Check the whole clip after one edit. Position uses scene units, rotation degrees.
     Preserve keeps LimbDirection tracks baked. Editable can keep many keys.
@@ -67,6 +67,8 @@ def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=N
     from . import CurveOptimization as curves, Jobs
     if mode not in ('preserve', 'editable'):
         raise ValueError('Use preserve or editable')
+    if type(bezier_fk) is not bool or bezier_fk and mode!='editable':
+        raise ValueError('bezier_fk must be boolean and requires editable mode when enabled')
     if Jobs.active() or _host.dialog():
         raise RuntimeError('Finish the current job or resolve the dialog first')
     if position is None:
@@ -74,7 +76,7 @@ def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=N
     if rotation is None:
         rotation = .001 if mode == 'preserve' else .1
     return curves._reduce(layer_ids, first, last, position, rotation, scale, protected,
-                          max_gap, scalar, apply, mode)
+                          max_gap, scalar, apply, mode, bezier_fk=bezier_fk)
 
 
 def run(mode="full"):
