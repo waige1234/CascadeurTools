@@ -115,6 +115,162 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_quiet_hinges_check_only_target_range_and_all_controls(self):
+        frames = [1,2,3]
+        joints = sample([5,0,.002,0,5])
+        points = sample([5,0,.002,0,5])
+        points['tracks'] = {'pole':points['tracks']['a']}
+        before = dict(points=points,joints=joints)
+        layers = {'hinge':{'pole','a'}, 'other':{'base'}}
+        def quiet():
+            return C._quiet_hinges(frames,before,layers,{'hinge','unselected'})
+        self.assertEqual(quiet(),{'hinge'})
+        points['tracks']['pole']['values']['position'][2][1] = .02
+        self.assertFalse(quiet())
+        points['tracks']['pole']['values']['position'][2][1] = 0
+        joints['tracks']['a']['values']['position'][2][0] = .1
+        self.assertFalse(quiet())
+
+    def test_quiet_hinge_alone_is_unchanged(self):
+        ds = MagicMock()
+        ds.layers_viewer().layer.return_value.obj_ids = ['a']
+        ds.behaviour_viewer().get_behaviours.return_value = ['limb']
+        ds.layers_viewer().layer_id_by_obj_id.return_value = 'arm'
+        with patch.object(C,'_ready',return_value=ds),patch.object(C,'_layers',return_value=['arm']), \
+                patch.object(C,'_keys'),patch.object(C,'_layers_safe',return_value=set()), \
+                patch.object(C,'_scalar_keys',return_value=(set(),{})),patch.object(C,'_commit') as write, \
+                patch.object(C,'_unbake_snapshot',return_value=dict(points=sample([0,.002,0]))):
+            args = ['arm'],0,2,.05,.1,.0001,None
+            result = C._reduce(*args,2,.001,True,'editable')
+            self.assertEqual(result['status'],'unchanged')
+            self.assertEqual(result['retained_layers'],['arm'])
+            self.assertEqual(result['layer_plans']['arm']['keep'],[0,1,2])
+            with self.assertRaisesRegex(ValueError,'max_gap'):
+                C._reduce(*args,0,.001,False,'editable')
+            write.assert_not_called()
+
+    def test_editable_reconsiders_worst_sample_split(self):
+        args = list(range(4,9)), [('position',[[x] for x in (0,0,0,3,3)])], {'position':1.}
+        greedy = C._simplify(*args,{4,8},None)
+        result = C._fit_spans(*args,{4,8},None)
+        self.assertEqual(greedy['keep'],[4,6,7,8])
+        self.assertEqual(result['keep'],[4,5,8])
+        self.assertEqual(result['predicted']['position'],1.)
+        self.assertIn(6,C._fit_spans(*args,{4,6,8},None)['keep'])
+        limited = C._fit_spans(*args,{4,8},2)
+        self.assertTrue(all(b-a<=2 for a,b in zip(limited['keep'],limited['keep'][1:])))
+
+    def test_long_valid_span_survives_search_window(self):
+        frames = list(range(10,80))
+        curves = [('rotation',[quat(f) for f in frames])]
+        result = C._fit_spans(frames,curves,{'rotation':.001},{10,79},None,lambda a,b:True)
+        self.assertEqual(result['keep'],[10,79])
+
+    def test_fk_guard_distinguishes_ancestors_from_siblings(self):
+        joints = sample([0]*3,[0,.045,0])['tracks']
+        joints['base']['values']['rotation'] = [quat(0),quat(.045),quat(0)]
+        def accepts():
+            return C._fk_guard(joints,['a','base'],[7,8,9],.1,set())(0,2)
+        self.assertFalse(accepts())
+        joints['a']['parent']='world'
+        self.assertTrue(accepts())
+        joints['a']['parent']='a'
+        with self.assertRaisesRegex(ValueError,'Cyclic'):
+            accepts()
+
+    def test_fk_guard_reserves_parent_motion_at_removed_frames(self):
+        joints = sample([0]*3,[0,.06,0])['tracks']
+        self.assertTrue(C._fk_guard(joints,['a'],[7,8,9],.1,{1})(0,2))
+        self.assertFalse(C._fk_guard(joints,['a'],[7,8,9],.1,{8})(0,2))
+
+    def test_ik_tip_rejects_bend_amplification_near_extension(self):
+        def row(parent,positions):
+            return dict(parent=parent,values=dict(position=positions))
+        a = row('other',[[0,0,0]]*3)
+        end = [[80-.01,0,0],[80.,0,0],[80-.01,0,0]]
+        c = row('b',end)
+        p = row('elbow',end)
+        def guard(y):
+            b = row('a',[[40,y,0]]*3)
+            return C._hinge_guard({'c','p'},{'b','elbow'},{'a':a,'b':b,'c':c},{'p':p},
+                                  [0,1,2],dict(position=.05,rotation=.1,scalar=.001))
+        self.assertFalse(guard(0)(0,2))
+        self.assertFalse(guard(3)(0,2))
+        self.assertTrue(guard(40)(0,2))
+        p['values']['position']= [[81,0,0]]*3
+        self.assertIsNone(guard(40))
+
+    def test_terminal_fit_keeps_common_intervals_and_boundaries(self):
+        frames = list(range(8))
+        def row(parent,xs):
+            return dict(parent=parent,values=dict(position=[[x,0,0] for x in xs]))
+        b = row('a',[40]*8)
+        b['values']['position'] = [[40,40,0]]*8
+        joints = {'a':row(None,[0]*8),'b':b,'c':row('b',[80]*8)}
+        points = {'p':row('elbow',[80]*8),'elbow':row(None,[0,8,3,2,1,0,5,1])}
+        data = dict(joints=dict(tracks=joints),points=dict(tracks=points))
+        layers = {'main':{'a','b','elbow'},'tip':{'c','p'}}
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        args = frames,data,layers,{'main':{},'tip':{}},limits,{0,7},None,{'b','elbow'}
+        plans = C._editable_plan(*args)['layer_plans']
+        self.assertEqual(plans['main']['remove'],[3,4])
+        self.assertEqual(plans['tip']['remove'],[1,3,4,6])
+        # With a non-coincident target this branch cannot be fit on its own.
+        self.assertIn('position',plans['tip']['predicted'])
+        points['p'] = row('elbow',[81]*8)
+        self.assertEqual(C._editable_plan(*args)['layer_plans']['tip']['remove'],[3,4])
+        self.assertEqual(C._editable_plan(frames,data,{'tip':layers['tip']},{'tip':{}},limits,
+                         {0,7},None,{'b','elbow'})['remove'],[])
+
+    def test_unselected_parent_does_not_exempt_tip_from_guard(self):
+        def row(parent,y,xs):
+            return dict(parent=parent,values=dict(position=[[x,y,0] for x in xs]))
+        b = row('a',3,[40]*3)
+        end = [79.99,80,79.99]
+        joints = {'a':row(None,0,[0]*3),'b':b,'c':row('b',0,end)}
+        points = {'p':row('elbow',0,end),'elbow':row(None,0,[0]*3)}
+        data = dict(joints=dict(tracks=joints),points=dict(tracks=points))
+        limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
+        out = C._editable_plan([0,1,2],data,{'tip':{'c','p'}},{'tip':{}},limits,{0,2},None,{'b','elbow'})
+        self.assertEqual(out['remove'],[])
+
+    def test_mixed_layer_static_props_only(self):
+        ds=MagicMock()
+        mv = ds.model_viewer()
+        types = {'extra':'Locator','prop':'Transform','a':'Joint','base':'Joint','other':'Locator'}
+        mv.get_objects.return_value = list(types)
+        mv.get_object_type_name.side_effect = types.__getitem__
+        ds.layers_viewer().layer().obj_ids = ['a','base','extra','prop']
+        with patch.object(C,'_snapshot',side_effect=lambda ds:dict(joints=sample([0,1,2]))), \
+                patch.object(ct.Sampling,'capture',return_value=sample([0]*3)) as capture:
+            self.assertIn('props',C._unbake_snapshot(ds,['active']))
+            self.assertEqual(capture.call_args.args[0],['extra','prop'])
+            capture.return_value=sample([0,.001,0])
+            with self.assertRaisesRegex(ValueError,'stationary Locator/Transform'):
+                C._unbake_snapshot(ds,['active'])
+            self.assertNotIn('props',C._unbake_snapshot(ds))
+
+    def test_mixed_layer_props_have_zero_error_budget(self):
+        src = dict(joints=sample([1,2,3]),props=sample([0]*3))
+        with patch.object(C,'_keys',return_value={}),patch.object(C._core,'domain_scene'), \
+                patch.object(C,'_unbake_snapshot',return_value=dict(joints=src['joints'])), \
+                patch.object(ct.Sampling,'resample',return_value=sample([0,.00001,0])):
+            r = C._verify(src,{},dict(position=.05),0,2,[],dict(position=.001))
+            self.assertFalse(r['ok'])
+            self.assertFalse(r['observed']['props']['ok'])
+
+    def test_standalone_props_do_not_qualify_as_character_layers(self):
+        ds=MagicMock()
+        ds.layers_viewer().layer().obj_ids = ['prop']
+        before = dict(joints=sample([0]*3),props=dict(tracks={'prop':{}}))
+        with patch.object(C,'_ready',return_value=ds),patch.object(C,'_layers',return_value=['alone']), \
+                patch.object(C,'_keys'),patch.object(C,'_layers_safe',return_value=set()), \
+                patch.object(C,'_scalar_keys',return_value=(set(),{})), \
+                patch.object(C,'_unbake_snapshot',return_value=before),patch.object(C,'_commit') as edit:
+            with self.assertRaisesRegex(ValueError,'sampled joints or points'):
+                C._reduce(['alone'],0,2,.05,.1,.0001,None,None,.001,True,'editable')
+            edit.assert_not_called()
+
     def test_editable_partial_target_does_not_write_other_layers(self):
         frames = list(range(12))
         source = sample([0]*12)

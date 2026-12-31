@@ -169,8 +169,75 @@ def _bind_matrices(inverse):
     return np.linalg.inv(arr)
 
 
+def _ancestors(key,parents):
+    seen = {key}
+    while parents.get(key) is not None:
+        key = parents[key]
+        if key in seen:
+            raise ValueError('Cyclic joint hierarchy')
+        seen.add(key)
+        yield key
+
+
+def _check_chains(slots,parents):
+    for suffix in ('_l','_r'):
+        for chain in (('thigh','calf','foot'),('arm','forearm','hand')):
+            a,b,c = [slots[k+suffix] for k in chain]
+            if a not in _ancestors(b,parents) or b not in _ancestors(c,parents):
+                raise ValueError('Expected same-side joint ancestry for '+chain[1]+suffix)
+
+
+def _leg_offset(rest,motion):
+    """Match tiny bind length errors only on essentially rigid, extended legs."""
+    import numpy as np
+    lengths = np.linalg.norm(np.diff(rest,axis=0),axis=1)
+    total = float(lengths.sum())
+    tolerance = min(.001,total*1.e-5)
+    if min(lengths)<1.e-6 or len(motion)<2:
+        return None
+    measured = np.linalg.norm(np.diff(motion,axis=1),axis=2)
+    if np.abs(measured-lengths).max()>tolerance:
+        return None  # Never compensate animated stretch or a different rest skeleton.
+    span = np.linalg.norm(motion[:,2]-motion[:,0],axis=1)
+    # The knee may be offset along the hinge axis. Use a scale-relative
+    # extension test instead of assuming the joint lies on the hinge plane.
+    sums = measured.sum(axis=1)
+    frames = np.flatnonzero(span>=sums*(1.-1.e-4))
+    if not len(frames):
+        return None
+    # Minimax length for multiple near-straight samples. A conflicting set
+    # must not trade one extended pose for a worse one elsewhere.
+    deltas = sums[frames]-total
+    delta = float((deltas.min()+deltas.max())*.5)
+    if (abs(delta)>tolerance or abs(delta)<total*1.e-7
+            or np.any(np.abs(deltas-delta)>np.abs(deltas))):
+        return None
+    return dict(frame=int(frames[np.argmax(span[frames]/sums[frames])]),
+                samples=len(frames),length_delta=delta)
+
+
+def _calibrate_legs(reference,slots,parents,tracks):
+    """Translate only the temporary foot subtree. No animation or skin asset writes."""
+    import numpy as np
+    changes = {}
+    for side in ('_l','_r'):
+        a,b,c = [slots[name+side] for name in ('thigh','calf','foot')]
+        rest = np.array([reference[k][:3,3] for k in (a,b,c)])
+        motion = np.stack([tracks[k]['values']['position'] for k in (a,b,c)],axis=1)
+        correction = _leg_offset(rest,motion)
+        if correction is None:
+            continue
+        branch = [k for k in reference if k==c or c in _ancestors(k,parents)]
+        direction = rest[2]-rest[1]
+        shift = direction/np.linalg.norm(direction)*correction['length_delta']
+        for key in branch:
+            reference[key][:3,3] += shift
+        changes['calf'+side] = dict(correction,joint=b,foot=c,shift=shift.tolist(),moved=len(branch))
+    return changes
+
+
 def _bind_plan(encoded,rows,ids):
-    from . import Sampling, Timeline, Pose
+    from . import Controller, Sampling, Timeline, Pose
     from common.math_operations import get_pos_rot_from_matrix
     import numpy as np
     data = json.loads(encoded)
@@ -190,24 +257,33 @@ def _bind_plan(encoded,rows,ids):
         return None if b.is_null() else bv.get_behaviour_object(b,'parent')
     if sum(parent(o) not in joints for o in joints)!=1:
         raise ValueError('Bind pose requires one connected joint hierarchy')
+    parents = {str(o):str(parent(o)) for o in joints}
+    _check_chains(slots,parents)
     layers = {lv.layer_id_by_obj_id(o) for o in joints}
-    Timeline._layer_ids(layers,ds,writable=True)
-    meshes,props,candidates = [],[],[]
+    meshes,props,candidates,unlinked = [],[],[],[]
     for b in bv.get_behaviours('MeshObject'):
         obj = bv.get_behaviour_owner(b)
         links = list(bv.get_behaviour_objects_range(b,'linked_objects'))
         if not links or links==[obj]:
             p = parent(obj)
-            if (p is None or p.is_null()) and lv.layer_id_by_obj_id(obj) in layers:
-                if not bv.get_behaviour_by_name(obj,'ManipulatorLocker').is_null():
-                    raise ValueError('Separate locked props before rigging')
-                props.append(str(obj))
+            if p is None or p.is_null():
+                unlinked.append(obj)
             continue
         if not set(links)<=joints or len(set(links))!=len(links):
             raise ValueError('Expected unique joint links on a single character')
         meshes.append(str(obj))
+        layers.add(lv.layer_id_by_obj_id(obj))
         if set(ids)<=set(map(str,links)):
             candidates.append((len(links),str(obj),links,b))
+    Timeline._layer_ids(layers,ds,writable=True)
+    for obj in unlinked:
+        if lv.layer_id_by_obj_id(obj) not in layers:
+            continue
+        if (not bv.get_behaviour_by_name(obj,'ManipulatorLocker').is_null()
+                and any(any(flags or ()) for f in range(ds.data_viewer().get_animation_size())
+                        for flags in Controller.locks(obj,f,ds).values())):
+            raise ValueError('Separate locked props before rigging')
+        props.append(str(obj))
     if not candidates:
         raise ValueError('Need one primary skin covering every template joint')
     candidates.sort(key=lambda x:-x[0])
@@ -221,12 +297,13 @@ def _bind_plan(encoded,rows,ids):
     if len(matrices)!=count:
         raise ValueError('Incomplete inverse binds')
     reference = dict(zip(map(str,links),matrices))
+    motion = Sampling.capture(list(slots.values()),space='global',channels=['position'])['tracks']
+    changes = _calibrate_legs(reference,slots,parents,motion)
     after = _hinges({s:reference[k][:3,3] for s,k in slots.items()})
     if not all(r['safe'] for r in after.values()):
         raise ValueError('Unsafe rest-pose hinge: '+str(after))
-    first = Sampling.capture(list(slots.values()),frames=[0],space='global',channels=['position'])
     try:
-        before = _hinges({s:np.array(first['tracks'][k]['values']['position'][0]) for s,k in slots.items()})
+        before = _hinges({s:np.array(motion[k]['values']['position'][0]) for s,k in slots.items()})
     except ValueError:
         before = None  # Even a degenerate first frame can have a usable skin.
     props_base = None
@@ -242,6 +319,7 @@ def _bind_plan(encoded,rows,ids):
         p,r = get_pos_rot_from_matrix(m)
         transforms.append(dict(object=k,space='global',position=_core.jsonable(p),rotation=Pose._quaternion(r)))
     plan = dict(primary=primary,bind_joints=count,meshes=meshes,props=props,
+                leg_calibration=changes,torso_joints=[slots['arm_l'],slots['arm_r']],
                 hinges_before=before,hinges_bind=after,feet=[slots['foot_l'],slots['foot_r']])
     return plan,transforms,props_base
 
@@ -256,10 +334,11 @@ def bind_plan(path=None, content=None, overrides=None):
 
 
 def _prepare_bind(encoded,rows,ids):
-    from . import AnimationDiff, Sampling, Timeline
+    from . import AnimationDiff, IKConstraints, Sampling, Timeline
     ds = _core.domain_scene()
-    if _core.csc().additive_layers.get_manager(ds).get_stacked_layers_count() or Timeline.playback()['playing']:
-        raise ValueError('Stop playback and merge additive layers first')
+    if (_core.csc().additive_layers.get_manager(ds).get_stacked_layers_count()
+            or IKConstraints._busy() or IKConstraints.status()['active']):
+        raise ValueError('Require an idle character without active IK or additive layers')
     plan,spec,props = _bind_plan(encoded,rows,ids)
     baseline = {space:Sampling.capture(space=space,channels=['position','rotation','scale'])
                 for space in ('global','local')}
@@ -307,10 +386,11 @@ def _verify_bind(context):
     plan = context['plan']
     lv = _core.domain_scene().layers_viewer()
     layers = {k:lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in plan['meshes']+plan['props']}
-    torso = {lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in context['baseline']['local']['tracks']}
-    ok &= all(layers[k] in torso for k in plan['meshes'])
+    torso = {lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in plan['torso_joints']}
+    ok &= len(torso)==1 and all(layers[k] in torso for k in plan['meshes'])
     if context['props']:
-        ok &= all(str(layers[k])==plan['props_layer'] and layers[k] not in torso for k in plan['props'])
+        joint_layers = {lv.layer_id_by_obj_id(Skeleton.resolve(k)) for k in context['baseline']['local']['tracks']}
+        ok &= all(str(layers[k])==plan['props_layer'] and layers[k] not in joint_layers for k in plan['props'])
         ok &= AnimationDiff.check(context['props'],position=0,rotation=0,scale=0)['ok']
     report = dict(plan,timeline=current,layers={k:lv.layer(i).header.name for k,i in layers.items()})
     for space,base in context['baseline'].items():
@@ -328,6 +408,11 @@ def _verify_bind(context):
                        rotation=.1 if space=='local' else .01)
         ok &= full['ok'] and feet['ok']
         report[space] = dict(joints=full['metrics'],feet=feet['metrics'])
+        if plan['leg_calibration']:
+            knees = [v['joint'] for v in plan['leg_calibration'].values()]
+            leg = measure(*(Sampling._subset(s,knees,None) for s in (base,after)),
+                          rotation=.2 if space=='local' else .1)
+            report[space]['calibrated_knees'] = leg['metrics']
     return dict(report,ok=ok)
 
 

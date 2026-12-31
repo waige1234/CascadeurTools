@@ -7,6 +7,63 @@ from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
 
 
 class BindPoseTests(unittest.TestCase):
+    def test_ancestry_stops_crossed_limbs_with_valid_names(self):
+        paths = {}
+        for suffix in ('_l','_r'):
+            for chain in (('thigh','calf','foot'),('arm','forearm','hand')):
+                a,b,c = (k+suffix for k in chain)
+                paths.update({a:'base',b:a+'helper',a+'helper':a,c:b})
+        slots = {k:k for k in paths}
+        Rigging._check_chains(slots,paths)
+        slots['calf_l'],slots['calf_r'] = 'calf_r','calf_l'
+        with self.assertRaisesRegex(ValueError,'same-side'):
+            Rigging._check_chains(slots,paths)
+        with self.assertRaisesRegex(ValueError,'Cyclic'):
+            list(Rigging._ancestors('a',dict(a='b',b='a')))
+
+    def test_leg_offset_ignores_non_extension_and_stretch(self):
+        rest = np.array([[0.,0,0],[0,-50.,0],[0,-100.,0]])
+        motion = np.stack([rest,rest])
+        motion[:,2,1] += .0002
+        self.assertAlmostEqual(Rigging._leg_offset(rest,motion)['length_delta'],-.0002)
+        self.assertIsNone(Rigging._leg_offset(rest,motion[:1]))
+        motion[0,2,1] += .01
+        self.assertIsNone(Rigging._leg_offset(rest,motion))
+        motion[:,2,:] = [50-.0002,-50.,0]
+        self.assertIsNone(Rigging._leg_offset(rest,motion))
+        self.assertIsNone(Rigging._leg_offset(rest,np.stack([rest,rest])))
+
+    def test_two_opposed_near_extension_samples_do_not_bias_bind(self):
+        rest = np.array([[0.,0,0],[0.,-50,0],[0.,-100,0]])
+        motion = np.stack([rest,rest])
+        motion[:,2,1] += [-.0003,.0001]
+        self.assertIsNone(Rigging._leg_offset(rest,motion))
+        motion[:,2,1] = [-100.0002,-100.0003]
+        plan = Rigging._leg_offset(rest,motion)
+        self.assertEqual(plan['samples'],2)
+        self.assertAlmostEqual(plan['length_delta'],.00025)
+
+    def test_only_the_reference_foot_subtree_moves(self):
+        parents,ref,tracks = {},{},{}
+        for suffix in ('_l','_r'):
+            parent = 'root'
+            for j,name in enumerate(('thigh','calf','foot','toe')):
+                key = name+suffix
+                parents[key],parent = parent,key
+                m = ref[key] = np.eye(4)
+                m[1,3] = -50.*j
+                p = m[:3,3].copy()
+                if suffix=='_r' and name=='foot':
+                    p[1] += .0002
+                tracks[key] = dict(values=dict(position=[p,p]))
+        result = Rigging._calibrate_legs(ref,{k:k for k in ref},parents,tracks)
+        self.assertEqual(list(result),['calf_r'])
+        self.assertEqual(result['calf_r']['moved'],2)
+        self.assertAlmostEqual(ref['toe_r'][1,3],-149.9998)
+        self.assertEqual(ref['calf_r'][1,3],-50.)
+        self.assertEqual(ref['foot_l'][1,3],-100.)
+        self.assertEqual(tracks['toe_r']['values']['position'][0][1],-150.)
+
     def test_reference_not_first_frame(self):
         positions = {}
         for side,x in (('l',1.),('r',-1.)):

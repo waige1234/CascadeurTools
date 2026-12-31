@@ -511,6 +511,7 @@ def quick_bind_run():
     path = _core.install_root()/'resources/autorig_templates/standard.qrigcasc'
     plan = record('quick_bind_plan',Rigging.bind_plan(path=path))
     assert len(plan['props'])==2 and len(plan['meshes'])==3
+    assert plan['leg_calibration']['calf_l']['frame']==51
     assert all(plan['hinges_bind'][leg]['safe'] and not plan['hinges_before'][leg]['safe']
                for leg in ('calf_l','calf_r'))
     _state['quick_bind_started'] = True
@@ -521,11 +522,36 @@ def quick_bind_run():
     return result
 
 
-def quick_bind_check():
-    """Independently compare all joints and posed vertices, then park on the fixture."""
+def quick_bind_save():
+    """Transfer ownership to the saved GLB import before reopening it."""
+    import_guard()
+    tab = _state['import_tab']
+    path = (_state['folder']/'saved.casc').resolve()
+    if path.exists() or not _state.get('quick_bind_started') or Rigging.status()['rig_mode']:
+        raise RuntimeError('Need a freshly generated test rig')
+    saved = Scene.save_as(path.as_posix())
+    if saved['status']!='saved' or Path(tab.get_path_name()).resolve()!=path:
+        raise RuntimeError('Unexpected rig save target')
+    Scene.activate(_state['test'])
+    guard()
+    if Path(_state['test'].get_path_name()).resolve()!=(_state['folder']/'fixture.casc').resolve():
+        raise RuntimeError('Unexpected source tab')
+    Scene.close(_state['test'],discard=True)
+    _state['test'] = _state.pop('import_tab')
+    Scene.activate(tab)
+    guard()
+    return record('quick_bind_save',saved)
+
+
+def quick_bind_check(reopened=False):
+    """Compare all joints and posed vertices on the import and its saved copy."""
     from .. import AnimationDiff
     import numpy as np
-    import_guard()
+    if reopened:
+        guard()
+        assert Path(_state['test'].get_path_name()).resolve()==(_state['folder']/'saved.casc').resolve()
+    else:
+        import_guard()
     try:
         before,after = _state['quick_bind'],_quick_samples()
         rig = Rigging.status()
@@ -549,10 +575,16 @@ def quick_bind_check():
             report['feet'][space] = {}
             for foot in ('foot_l','foot_r'):
                 pair = [dict(s,tracks={foot:s['tracks'][foot]}) for s in (a,b)]
-                metric = AnimationDiff._compare(*pair,rotation=.1 if space=='local' else .01,
+                metric = AnimationDiff._compare(*pair,rotation=.01,
                                                 limit=1,**limits)
                 report['feet'][space][foot] = metric['metrics']
                 ok &= metric['ok']
+        for side in ('l','r'):
+            key = 'calf_'+side
+            pair = [dict(s,tracks={key:s['tracks'][key]}) for s in (before['joints']['global'],after['joints']['global'])]
+            metric = AnimationDiff._compare(*pair,position=.01,rotation=.02,scale=.0001,limit=1)
+            report[key] = metric['metrics']
+            ok &= metric['ok']
         for name,current in after['skin'].items():
             errors = np.linalg.norm(current-before['skin'][name],axis=2)
             frame,vertex = np.unravel_index(errors.argmax(),errors.shape)
@@ -560,14 +592,16 @@ def quick_bind_check():
             report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=.1,
                                             frame=int(frame),vertex=int(vertex))
             ok &= peak<=.1
-        record('quick_bind_check',dict(report,ok=ok))
+        record('quick_bind_reopened' if reopened else 'quick_bind_check',dict(report,ok=ok))
         if not ok:
             raise AssertionError('Quick Rig fidelity exceeded limits, inspect quick_bind_check')
         return dict(ok=ok,vertices=max(v['max'] for v in report['vertices'].values()),
                     feet={space:{name:m['rotation']['max'] for name,m in group.items()}
                           for space,group in report['feet'].items()})
-    finally:
-        Scene.activate(_state['test'])
+    except Exception:
+        if not reopened:
+            Scene.activate(_state['test'])
+        raise
 
 
 def rename_biped():

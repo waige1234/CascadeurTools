@@ -1,6 +1,6 @@
 # 使用 CascadeurTools
 
-带动作的单个双足蒙皮人物先看 [Quick Rig 参考姿势](CascadeurTools/Quality.md#带动画的-quick-rig)。用 `Rigging.bind_plan` 检查主网格、道具和铰链，核对副本后用 `Rigging.auto_rig(..., use_bind_pose=True)`，检查 `bind.ok` 和足部误差。可编辑减键查看逐轨 `layer_plans` 和总量 `planned_sections`。专用空白宿主可运行 `python -m CascadeurTools.Regression quick_bind fidelity placement --fail-fast`。
+带动作的单个双足蒙皮人物先看 [Quick Rig 参考姿势](CascadeurTools/Quality.md#带动画的-quick-rig)。用 `Rigging.bind_plan` 检查主网格、道具、铰链和 `leg_calibration`，核对副本后用 `Rigging.auto_rig(..., use_bind_pose=True)`，检查 `bind.ok` 和膝、足误差。可编辑减键查看 `retained_layers`、逐轨 `layer_plans` 和总量 `planned_sections`。专用空白宿主可运行 `python -m CascadeurTools.Regression quick_bind fidelity placement --fail-fast`。
 
 已打键的人物控制点用 `Pose.place_point` 预览。确认后显式传 `apply=True`，另一次请求用同一绝对目标和 `Pose.check_position` 复核。减键先看 [人物反烘焙](CascadeurTools/Quality.md#人物反烘焙)，使用 `Unbaking.reduce`，检查保留轨道、保护帧和全片误差。实机回归仅在专用空白宿主运行 `python -m CascadeurTools.Regression placement fidelity --fail-fast`。
 

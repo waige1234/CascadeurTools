@@ -196,9 +196,10 @@ def _fidelity_scalars():
 
 
 def _fidelity_base():
-    from .. import CurveOptimization as curves
+    from .. import CurveOptimization as curves, Timeline
     _idle()
-    h._state['baseline']=curves._unbake_snapshot(_core.domain_scene())
+    ds = _core.domain_scene()
+    h._state['baseline']=curves._unbake_snapshot(ds, Timeline._layer_ids(h._state['ids'],ds))
     h._state['vertices']=_skin_samples()
     h._state['scalars']=_fidelity_scalars()
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
@@ -311,7 +312,8 @@ def _stage(key):
         'stack_save':lambda:_workspace('stack_save'),'stack_change':lambda:_workspace('stack_change'),
         'stack_check':lambda:_workspace('stack_check'),
         'quick_bind_prepare':h.quick_bind_prepare,'quick_bind_run':h.quick_bind_run,
-        'quick_bind_check':h.quick_bind_check,'rig':lambda:h.build()['matched']}
+        'quick_bind_check':h.quick_bind_check,'quick_bind_save':h.quick_bind_save,
+        'quick_bind_reopened':lambda:h.quick_bind_check(True),'rig':lambda:h.build()['matched']}
     operation=operations[key]
     if operation.__module__==audit.__name__:
         value=audit.trace(operation)
@@ -352,7 +354,7 @@ def step(token,stage,kind=None,clip=None):
         _idle()
         h.import_guard()
         Scene.activate(h._state['test'])
-    if stage in ('quick_bind_run','quick_bind_check'):
+    if stage in ('quick_bind_run','quick_bind_check','quick_bind_save'):
         h.import_guard()
     else:
         h.guard()

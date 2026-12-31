@@ -126,7 +126,7 @@ ct.FBX.selection_parents()
 
 ## 高级关键帧和时间轴
 
-已逐帧打键的角色需要减少关键帧时，先读 [人物反烘焙](Quality.md#人物反烘焙)。`Unbaking.reduce` 默认只预览。保留动作采样用 `preserve`，需要可编辑的线性插值用 `editable`。检查可编辑模式下逐轨的 `layer_plans` 及总数 `planned_sections`，写后核对 `removed_sections` 和整片误差。
+已逐帧打键的角色需要减少关键帧时，先读 [人物反烘焙](Quality.md#人物反烘焙)。`Unbaking.reduce` 默认只预览。保留动作采样用 `preserve`，需要可编辑的线性插值用 `editable`。检查逐轨的 `layer_plans`、近静止铰链的 `retained_layers` 及总数 `planned_sections`，写后核对 `removed_sections` 和整片误差。
 
 在活动人物副本中使用 `import CascadeurTools as ct`。以下名称、帧号取自 Backflip。
 
@@ -502,7 +502,7 @@ print(ct.Pose.restore_character(pose))
 - 菜单动作依赖活动场景、当前选择、版本和许可证。597 个动作包含 483 个原有条目和 114 个新增的现场菜单 ID。逐项执行证据见验证记录。
 - 当前公开 Python API 并未暴露全部 GUI 功能。工具库完整提供本机公开接口的通用访问路径与常用封装；不能把未公开功能、不同许可证能力或未测试角色生成称为已验证支持。
 - `Rigging.build_from_json` 使用完整 RigBuilder JSON，要求活动场景有匹配的未绑定骨架。已在 Feldsher 副本生成绑定；Quick Rig 分配模板格式不同。返回的 warnings 仅含预检信息，原生变换警告另见 MCP 消息。
-- 带动作的双足蒙皮角色优先按[参考姿势绑定流程](Quality.md#带动画的-quick-rig)执行。在未绑定副本中先查 `Rigging.bind_plan(path)`，核实预期道具与膝肘方向，再用 `Rigging.auto_rig(path, use_bind_pose=True)`。此选项保留原动作作为验收基准，不自动接受反向铰链提示。检查 `status` 和 `bind.ok`。运行 `python -m CascadeurTools.Regression quick_bind --fail-fast` 可在专用空白宿主复测。
+- 带动作的双足蒙皮角色优先按[参考姿势绑定流程](Quality.md#带动画的-quick-rig)执行。在未绑定副本中先查 `Rigging.bind_plan(path)`，核实预期道具、膝肘方向及近伸直腿的 `leg_calibration`，再用 `Rigging.auto_rig(path, use_bind_pose=True)`。此选项保留原动作作为验收基准，不自动接受反向铰链提示。检查 `status` 和 `bind.ok`。运行 `python -m CascadeurTools.Regression quick_bind --fail-fast` 可在专用空白宿主复测生成与保存重开后的效果。
 - 手动分步绑定用 `Rigging.match_template(path)` 只读检查关节和祖先路径，查看 missing / ambiguous。通过后在活动副本调用 `Rigging.enter()`，再 `Rigging.create_from_template(path)`。先处理宿主警告、确认 `Rigging.status()['prototype_count']` 符合预期，再 `Rigging.finish()`。加载模板只设置编辑器。
 - `AutoPosing.update()` 会重新求解，输入点也可能移动。`AutoPhysics.snap()` 可能弹出 APPLY AUTOPHYSICS；确认 All Frames 或 Only keys 后回读动画。Only keys 保留本次测试的键布局，但中间帧的求值位置也会变化。
 - `FBX.export_glb` 和 `FBX.import_glb` 默认不带动画。动画往返两端传 `options={"include_animation": True, "fps": 30.0}`（按素材调整帧率）。导入后另一次 MCP 调用再回读和关闭，不要在同一个脚本中导入并关闭该页。

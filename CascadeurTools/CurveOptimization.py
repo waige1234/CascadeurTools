@@ -175,16 +175,28 @@ def _snapshot(ds):
     return result
 
 
-def _unbake_snapshot(ds):
+def _static_transforms(ids,label):
+    sample = Sampling.capture(ids,space='global',channels=['position','rotation','scale'])
+    for track in sample['tracks'].values():
+        if any(any(v != values[0] for v in values) for values in track['values'].values()):
+            raise ValueError('Require stationary '+label+' transforms for unbaking')
+    return sample
+
+
+def _unbake_snapshot(ds, layers=None):
     result = _snapshot(ds)
     mv = ds.model_viewer()
     meshes = [str(o) for o in mv.get_objects() if mv.get_object_type_name(o)=='Mesh Object']
     if meshes:
-        sample = Sampling.capture(meshes,space='global',channels=['position','rotation','scale'])
-        for track in sample['tracks'].values():
-            if any(any(v != values[0] for v in values) for values in track['values'].values()):
-                raise ValueError('Require stationary mesh transforms for unbaking')
-        result['meshes'] = sample
+        result['meshes'] = _static_transforms(meshes,'mesh')
+    if layers:
+        tracked = set().union(*(s['tracks'] for s in result.values()))
+        # Cutting a layer cuts every object on it, including root locators
+        # sharing the track. Leave props on unrelated layers out of the plan.
+        props = [str(o) for i in layers for o in ds.layers_viewer().layer(i).obj_ids
+                 if str(o) not in tracked and mv.get_object_type_name(o) in ('Transform','Locator')]
+        if props:
+            result['props'] = _static_transforms(props,'Locator/Transform')
     return result
 
 
@@ -192,11 +204,13 @@ def _verify(before, expected, limits, first, last, protected, guard_limits=None)
     errors = {}
     ok = layout = _keys() == expected
     current = _unbake_snapshot(_core.domain_scene()) if guard_limits is not None else None
+    if current is not None and 'props' in before:
+        current['props'] = Sampling.resample(before['props'])
     if current is not None and current.keys() != before.keys():
         raise ValueError('Joint or Point population changed')
     for kind,base in before.items():
         after = current[kind] if current is not None else Sampling.resample(base)
-        thresholds = dict(position=0.,rotation=0.,scale=0.) if kind=='meshes' else limits
+        thresholds = dict(position=0.,rotation=0.,scale=0.) if kind in ('meshes','props') else limits
         report = D.compare(base,after,limit=3,**thresholds)
         outside = [f for f in base['frames'] if f<=first or f>=last or f in protected]
         if outside:
@@ -324,7 +338,129 @@ def _scalar_curves(samples,scalar):
             if scalar and type(values[0])==float and min(values)!=max(values)]
 
 
-def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_gap):
+def _fit_spans(frames, curves, limits, fixed, max_gap, extra=None):
+    """Minimize segments over short admissible spans plus the original long spans."""
+    greedy = _simplify(frames,curves,limits,fixed,max_gap)
+    # Include the greedy path to avoid regressing on long smooth runs. Try
+    # alternate splits nearby, including across an earlier worst-error split.
+    offset = frames[0]
+    links = {b-offset:a-offset for a,b in zip(greedy['keep'],greedy['keep'][1:])}
+    if len(greedy['keep'])==len(fixed) and (not extra or all(extra(a,b) for b,a in links.items())):
+        return greedy
+    def fits(a,b):
+        if links.get(b)==a:
+            return not extra or extra(a,b)
+        for ch,values in curves:
+            for i in range(a+1,b):
+                guess = _blend(ch,values[a],values[b],(i-a)/(b-a))
+                if D._distance(ch,values[i],guess)>limits[ch]:
+                    return False
+        return not extra or extra(a,b)
+    window = min(max_gap or 16,16)
+    count,previous = [0],[0]
+    start = 0
+    for end in range(1,len(frames)):
+        best = end-1
+        if end in links and fits(links[end],end):
+            best = links[end]
+        for a in range(max(start,end-window),end):
+            if count[a]<count[best] and fits(a,end):
+                best = a
+        previous.append(best)
+        count.append(1+count[best])
+        if frames[end] in fixed:
+            start = end
+    if not extra and count[-1]+1>=len(greedy['keep']):
+        return greedy
+    keep = {frames[0]}
+    i = len(frames)-1
+    while i:
+        keep.add(frames[i])
+        i = previous[i]
+    # Measure all selected spans again, including their interior frames.
+    return _simplify(frames,curves,limits,keep,max_gap)
+
+
+def _fk_guard(fk,ids,frames,angle,inherited):
+    """Budget the sum of local rotation errors along each FK chain."""
+    branches = []
+    for key in ids:
+        path = []
+        while key in ids:
+            if key in path:
+                raise ValueError('Cyclic FK chain')
+            path.append(key)
+            key = fk[key]['parent']
+        branches.append(path)
+    def fits(a,b):
+        for i in range(a+1,b):
+            errors = {}
+            for key in ids:
+                v = fk[key]['values']['rotation']
+                q = _blend('rotation',v[a],v[b],(i-a)/(b-a))
+                errors[key] = D._distance('rotation',q,v[i])
+            budget = angle*(.5 if frames[i] in inherited else .85)
+            if any(sum(errors[k] for k in branch)>budget for branch in branches):
+                return False
+        return True
+    return fits
+
+
+def _hinge_guard(members, hinges, joints, points, frames, limits):
+    """Recognize a terminal joint and its coincident controller on a two-bone chain."""
+    roots = [j for j in members if j in joints and joints[j]['parent'] not in members]
+    controls = [p for p in members if p in points and points[p]['parent'] not in members]
+    if len(roots)!=1 or len(controls)!=1:
+        return None
+    tip,control = roots[0],controls[0]
+    bend = joints[tip]['parent']
+    if bend not in hinges or bend not in joints or points[control]['parent'] not in hinges:
+        return None
+    base = joints[bend]['parent']
+    if base not in joints:
+        return None
+    a,b,c = [joints[k]['values']['position'] for k in (base,bend,tip)]
+    p = points[control]['values']['position']
+    if any(math.dist(c[f],p[f])>.001 for f in frames):
+        return None
+
+    def fits(left,right):
+        # Estimate the change of bend from the exact reach triangle. Near
+        # extension a small endpoint displacement can change the bend sharply.
+        for i in range(left+1,right):
+            f = frames[i]
+            target = _blend('position',p[frames[left]],p[frames[right]],(i-left)/(right-left))
+            u,v = math.dist(a[f],b[f]),math.dist(b[f],c[f])
+            d,e = math.dist(a[f],p[f]),math.dist(a[f],target)
+            if min(u,v,d,e)<=1e-6 or min(d,e)<=abs(u-v) or max(d,e)>=u+v:
+                return False
+            def angle(r):
+                return math.acos(max(-1.,min(1.,(r*r-u*u-v*v)/(2*u*v))))
+            delta = abs(angle(d)-angle(e))
+            shift = math.dist(target,p[f])
+            if (delta>.7*limits['scalar'] or math.degrees(delta+shift/min(d,e))>.75*limits['rotation']
+                    or shift+max(u,v)*delta>.8*limits['position']):
+                return False
+        return True
+    return fits
+
+
+def _quiet_hinges(frames, before, objects, hinge_layers):
+    # Recomputing a near-static pole can introduce more jitter than the
+    # original motion, even at the retained endpoints of a linear segment.
+    tracks = {k:t for group in ('points','joints')
+              for k,t in before.get(group,{}).get('tracks',{}).items()}
+    quiet = set()
+    for layer in hinge_layers.intersection(objects):
+        members = objects[layer].intersection(tracks)
+        positions = (tracks[k]['values']['position'] for k in members)
+        if members and all(math.dist(p[frames[0]],p[f]) <= .01 for p in positions for f in frames):
+            quiet.add(layer)
+    return quiet
+
+
+def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_gap,
+                   hinges=()):
     # FK branches with no Point controls (e.g. fingers) inherit their parents'
     # world motion. Fit the local keys without re-keying the motion of the wrist.
     points = set(before.get('points',{}).get('tracks',{}))
@@ -345,12 +481,48 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
             curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
         body = _simplify(frames,curves,limits,fixed,max_gap)
         plans.update((str(layer),dict(body,space='global')) for layer in coupled)
+        # Exclude branches with descendants elsewhere, including unselected
+        # layers. An IK tip additionally needs a stable upstream hinge.
+        tracks = {**joints,**before['points']['tracks']}
+        shared_objects = set().union(*(objects[i] for i in coupled))
+        for layer in coupled:
+            members = objects[layer].intersection(tracks)
+            if (members.isdisjoint(joints) or not members.isdisjoint(hinges)
+                    or any(t['parent'] in members for k,t in tracks.items() if k not in members)):
+                continue
+            guard = None
+            parents = {tracks[k]['parent'] for k in members}&set(hinges)
+            independent = not parents<=shared_objects
+            if parents:
+                guard = _hinge_guard(members,hinges,joints,before['points']['tracks'],frames,limits)
+                if guard is None:
+                    if independent:
+                        plans[str(layer)] = dict(space='global',keep=list(frames),remove=[],predicted={})
+                    continue
+            branch = [(ch,v[frames[0]:frames[-1]+1]) for k in sorted(members)
+                      for ch,v in tracks[k]['values'].items()]
+            branch.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
+            budget = {k:v*.75 for k,v in limits.items()}
+            if guard and not independent:
+                # Preserve all common parent intervals. Independent intervals
+                # may not span a changing parent or move a common boundary.
+                shared = set(body['remove'])
+                anchors = {f+d for f in shared for d in (-1,1)}-shared
+                plan = _fit_spans(frames,branch,budget,fixed|anchors|shared,max_gap,guard)
+                keep = set(plan['keep'])-shared
+                plan = _simplify(frames,branch,limits,keep,max_gap)
+            else:
+                plan = _fit_spans(frames,branch,budget,fixed,max_gap,guard)
+            if independent or len(plan['remove'])>len(body['remove']):
+                plans[str(layer)] = dict(plan,space='global',terminal=True)
     for layer,ids in local.items():
         curves = [(ch,values) for k in ids for ch,values in fk[k]['values'].items()]
         # Errors compound along a local rotation chain.
-        budget = dict(limits,rotation=limits['rotation']*.25,position=limits['position']*.25)
+        budget = dict(limits,rotation=limits['rotation']*.85,position=limits['position']*.25)
         curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
-        plan = _simplify(frames,curves,budget,fixed,max_gap)
+        inherited = set(body['remove']) if coupled else set()
+        guard = _fk_guard(fk,ids,frames,limits['rotation'],inherited)
+        plan = _fit_spans(frames,curves,budget,fixed,max_gap,guard)
         plans[str(layer)] = dict(plan,space='local')
     # Top-level keep lists frames retained on *all* layers. A frame under
     # remove loses at least one key. Consult layer_plans for exact intervals.
@@ -397,15 +569,28 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
     else:
         pinned, samples = _scalar_keys(ds,ids,frames,scalar)
         fixed.update(pinned)
-    before = _unbake_snapshot(ds) if mode is not None else _snapshot(ds)
+    before = _unbake_snapshot(ds,ids) if mode is not None else _snapshot(ds)
     objects = {layer:{str(o) for o in ds.layers_viewer().layer(layer).obj_ids} for layer in ids}
-    sampled = set().union(*(s['tracks'] for group,s in before.items() if group!='meshes'))
+    sampled = set().union(*(s['tracks'] for group,s in before.items() if group in ('joints','points')))
     if any(sampled.isdisjoint(objs) for objs in objects.values()):
         raise ValueError('Require sampled joints or points on every track')
     budget = dict(limits,scalar=scalar)
     if mode == 'editable':
-        plan = _editable_plan(frames,before,objects,scalar_samples,budget,fixed,max_gap)
+        bv,lv = ds.behaviour_viewer(),ds.layers_viewer()
+        # Hinge controls and their end effectors share an IK solve. Even an
+        # unselected parent on a different layer must block independent fitting.
+        hinge_layers = {lv.layer_id_by_obj_id(bv.get_behaviour_owner(b))
+                        for b in bv.get_behaviours('LimbDirection')}
+        hinges = {str(o) for i in hinge_layers for o in lv.layer(i).obj_ids}
+        quiet = _quiet_hinges(frames,before,objects,hinge_layers)
+        retained = [str(i) for i in ids if i in quiet]
+        active = {i:v for i,v in objects.items() if i not in quiet}
+        if not active:
+            _simplify(frames,[],budget,fixed,max_gap)
+        plan = _editable_plan(frames,before,active,scalar_samples,budget,fixed,max_gap,hinges)
         by_layer = plan['layer_plans']
+        for key in retained:
+            by_layer[key] = dict(space='global',keep=list(frames),remove=[],predicted={},retained=True)
     else:
         selected = set().union(*objects.values())
         curves = [(ch,values[first:last+1]) for s in before.values() for k,t in s['tracks'].items()
