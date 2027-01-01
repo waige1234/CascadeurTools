@@ -8,6 +8,16 @@ from CascadeurTools import _core, API, Bridge
 
 
 class CoreTests(unittest.TestCase):
+    @unittest.skipUnless(__import__('sys').platform=='win32','Windows counters')
+    def test_memory_sampling_reuses_ffi_types(self):
+        from CascadeurTools import Scene
+        counters = Scene._memory_api()[0]
+        before = Scene._memory_api.cache_info().hits
+        for _ in range(32):
+            self.assertGreater(Scene._process_memory()['private_mib'],0)
+        self.assertEqual(Scene._memory_api.cache_info().hits-before,32)
+        self.assertIs(Scene._memory_api()[0],counters)
+
     def test_memory_guard_is_read_only_until_pressure_and_opt_in(self):
         import sys
         from CascadeurTools import Scene, InteractiveIK

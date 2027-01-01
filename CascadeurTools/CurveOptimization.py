@@ -481,13 +481,15 @@ def _quiet_hinges(frames, before, objects, hinge_layers):
     return quiet
 
 
-def _paired_hinge_plan(frames,curves,limits,max_gap,body,tip):
+def _paired_hinge_plan(frames,curves,limits,max_gap,body,tip,position_factor=1.):
     # A pole fitted alone can change the tip's length channel. Only extend
     # the shared fit over complete, reach-checked intervals of its tip.
     shared = set(body['remove'])
     if not shared<=set(tip['remove']):
         return None
     budget = {k:v*.95 for k,v in limits.items()}
+    if 'position' in budget:
+        budget['position'] *= position_factor
     extra = set()
     for a,b in zip(tip['keep'],tip['keep'][1:]):
         if b-a>1 and shared.isdisjoint(range(a+1,b)) and _span_fits(
@@ -497,15 +499,10 @@ def _paired_hinge_plan(frames,curves,limits,max_gap,body,tip):
         return _simplify(frames,curves,limits,set(body['keep'])-extra,max_gap)
 
 
-def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
-    # Keep several neighbors at the edge of each smooth run. Cutting a run
-    # short at an old linear key can change the native end tangents sharply.
-    if max_gap==1 or not curves:
-        return []
-    blocked = set(fixed) | set(inherited)
-    def eligible(i,ratio=.38,stride=1):
+def _cubic_test(frames,curves,limits,blocked):
+    def eligible(i,ratio=.38,stride=1,linear=3.5):
         left,right = i-2*stride,i+2*stride+1
-        if not blocked.isdisjoint(frames[left:right]):
+        if left<0 or right>len(frames) or not blocked.isdisjoint(frames[left:right]):
             return False
         for ch,v in curves:
             a,b,x,c,d = v[left:right:stride]
@@ -519,11 +516,21 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
                 if sum(z*z for z in pred)<.8:
                     return False
                 pred = Q._unit(pred)
-            if D._distance(ch,pred,x)>limits[ch]*ratio:
+            if D._distance(ch,pred,x)>limits[ch]*(ratio[ch] if isinstance(ratio,dict) else ratio):
                 return False
-            if D._distance(ch,_blend(ch,b,c,.5),x)>limits[ch]*3.5*stride**2:
+            if D._distance(ch,_blend(ch,b,c,.5),x)>limits[ch]*(linear[ch] if isinstance(linear,dict) else linear)*stride**2:
                 return False
         return True
+    return eligible
+
+
+def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
+    # Keep several neighbors at the edge of each smooth run. Cutting a run
+    # short at an old linear key can change the native end tangents sharply.
+    if max_gap==1 or not curves:
+        return []
+    blocked = set(fixed) | set(inherited)
+    eligible = _cubic_test(frames,curves,limits,blocked)
     groups,run = [],[]
     for i in range(2,len(frames)-2):
         if eligible(i):
@@ -597,7 +604,20 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
                         if any(curvature(f)>bound for f in range(a+1,b)):
                             break
                         knots.append(b)
+                    # A sharp rise after the first minimum can overshoot at
+                    # entry. Start one sample later with two short intervals.
                     end = knots[-1]
+                    if (end>=start+16 and curvature(start+1)>1 and
+                            curvature(start+3)<=1 and curvature(start+5)<.65):
+                        alt = [start,start+2,start+4,start+8]
+                        while alt[-1]<end:
+                            a = alt[-1]
+                            b = min(a+6,end)
+                            if b-a<2 or any(curvature(f)>.2 for f in range(a+1,b)):
+                                break
+                            alt.append(b)
+                        if alt[-1]==end and len(alt)<=len(knots)+1 and not set(alt)&fixed:
+                            knots = alt
                     extended = set(range(knots[0],end+1))
                     interior = extended-set(knots)
                     if (end>=start+10 and not interior & blocked
@@ -616,6 +636,44 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
     return extra
 
 
+def _refine_mixed(frames,plans,coupled,curves,ends,carriers,limits,fixed):
+    """Use synchronized two-frame intervals only where the complete rig was sampled."""
+    start = frames[0]
+    linear = dict(limits,position=1.25,rotation=.9,scalar=1.65,scale=.8)
+    cubic = dict(limits,position=.1,rotation=.12,scalar=.35,scale=.1)
+    test = _cubic_test(frames,curves,limits,fixed)
+    rows = {k:dict(plans[str(k)]) for k in coupled}
+    dropped = {k:set(v['remove']) for k,v in rows.items()}
+    starts = {k:set() for k in coupled}
+    for i in range(2,len(frames)-2):
+        f = frames[i]
+        if not test(i,cubic,linear=linear):
+            continue
+        # Keep a key on either side. Never split an existing fitted span.
+        for k,removed in dropped.items():
+            if not {f-1,f+1}&removed:
+                removed.add(f)
+                starts[k].add(f-1)
+    for k,branch in ends.items():
+        fits = _cubic_test(frames,branch,limits,fixed)
+        for a,b in zip(rows[k]['keep'],rows[k]['keep'][1:]):
+            if 1<b-a<=4 and all(fits(f-start,.09,1,.8) for f in range(a+1,b)):
+                starts[k].add(a)
+    # Keep pole and tip interpolation identical where they drive a local FK chain.
+    for (tip,pole),branch in carriers.items():
+        fits = _cubic_test(frames,branch,limits,fixed)
+        for a,b in zip(rows[tip]['keep'],rows[tip]['keep'][1:]):
+            if (1<b-a<=3 and b>=frames[-1]-4 and a in rows[pole]['keep'] and b in rows[pole]['keep']
+                    and all(f in dropped[pole] and fits(f-start,.22,1,.9) for f in range(a+1,b))):
+                starts[tip].add(a)
+                starts[pole].add(a)
+    for k,row in rows.items():
+        if starts[k]:
+            row.update(keep=sorted(set(frames)-dropped[k]),remove=sorted(dropped[k]),
+                       bezier_starts=sorted(starts[k]),prediction_scope='linear_only')
+            plans[str(k)] = row
+
+
 def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_gap,
                    hinges=(), bezier_fk=False, retained_controls=()):
     # FK branches with no Point controls (e.g. fingers) inherit their parents'
@@ -629,6 +687,7 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
         fk = Sampling.capture(sorted(local_ids),frames[0],frames[-1],
                               space='local',channels=['position','rotation','scale'])['tracks']
     plans = {}
+    ends,carriers = {},{}
     # Point tracks share IK chains. Fit and write their spans together,
     # including dependent joints and controls outside the target selection.
     coupled = [layer for layer in objects if layer not in local]
@@ -644,6 +703,7 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
         else:
             fixed_body = fixed
         body = _simplify(frames,curves,limits,fixed_body,max_gap)
+        body_curves = curves
         plans.update((str(layer),dict(body,space='global')) for layer in coupled)
         tracks = {**joints,**before['points']['tracks']}
         shared_objects = set().union(*(objects[i] for i in coupled))
@@ -698,13 +758,24 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                 # may not span a changing parent or move a common boundary.
                 shared = set(body['remove'])
                 anchors = {f+d for f in shared for d in (-1,1)}-shared
-                plan = _fit_spans(frames,branch,budget,fixed|anchors|shared,max_gap,guard)
+                required = fixed|anchors|shared
+                # A gap limit can change the chosen tip knots even when
+                # none exceed it. Preserve the original pole/tip alignment
+                # if the unbounded path already satisfies the limit.
+                if bezier_fk and max_gap is not None and max_gap>=6:
+                    plan = _fit_spans(frames,branch,budget,required,None,guard)
+                    if any(b-a>max_gap for a,b in zip(plan['keep'],plan['keep'][1:])):
+                        plan = _fit_spans(frames,branch,budget,required,max_gap,guard)
+                else:
+                    plan = _fit_spans(frames,branch,budget,required,max_gap,guard)
                 keep = set(plan['keep'])-shared
                 plan = _simplify(frames,branch,limits,keep,max_gap)
             else:
                 plan = _fit_spans(frames,branch,budget,fixed,max_gap,guard)
             if independent or len(plan['remove'])>len(body['remove']):
                 plans[str(layer)] = dict(plan,space='global',terminal=True)
+                if guard is None:
+                    ends[layer] = branch
                 if guard and not independent:
                     # Require both the driven joint and its control to have
                     # the same selected hinge layer as their parent.
@@ -713,10 +784,17 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                         pole = poles[0]
                         branch_ids = objects[pole].intersection(tracks)
                         if dependents(branch_ids)<=members:
+                            factor = 1.
+                            if bezier_fk and (max_gap is None or max_gap>=6) and not dependents(members):
+                                # Reserve room for recomputed pole positions even
+                                # when the tip passes the reach test on its own.
+                                factor = .86
                             paired = _paired_hinge_plan(frames,branch_curves(pole,branch_ids),
-                                                        limits,max_gap,body,plan)
+                                                        limits,max_gap,body,plan,position_factor=factor)
                             if paired:
                                 plans[str(pole)] = dict(paired,space='global',paired=True)
+                                if dependents(members):
+                                    carriers[layer,pole] = branch + branch_curves(pole,branch_ids)
     for layer,ids in local.items():
         curves = [(ch,values) for k in ids for ch,values in fk[k]['values'].items()]
         # Errors compound along a local rotation chain.
@@ -741,6 +819,9 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                 # for these particular spans, only a measured result.
                 plan['prediction_scope'] = 'linear_only'
         plans[str(layer)] = dict(plan,space='local')
+    if (bezier_fk and local and coupled and hinges and not retained_controls
+            and (max_gap is None or max_gap>=6) and points.union(joints)<=set().union(*objects.values())):
+        _refine_mixed(frames,plans,coupled,body_curves,ends,carriers,limits,fixed)
     # Top-level keep lists frames retained on *all* layers. A frame under
     # remove loses at least one key. Consult layer_plans for exact intervals.
     changed = set().union(*(p['remove'] for p in plans.values()))

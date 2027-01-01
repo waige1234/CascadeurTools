@@ -63,6 +63,7 @@ CASES = {
     'unbaking': [('motion','bake unbake poll verify_bake')],
     'placement': [('motion','place_hand poll place_verify place_restored')],
     'history': [('motion','history_mark '+'history_open history_close '*6+'history_check')],
+    'memory_soak': [('motion','history_mark '+'soak_open history_close '*60+'soak_check')],
     'bezier_gaps': [('motion','bake fidelity_base bezier_'+str(n)+' fidelity_save fidelity_open fidelity_verify')
                     for n in (2,4,6)],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
@@ -70,6 +71,10 @@ CASES = {
     'rig': [('rig','rig')],
     'quick_twist': [('motion','quick_bind_prepare quick_twist quick_bind_run quick_bind_check '
                      'quick_bind_save fidelity_open quick_bind_reopened')],
+    'quick_right': [('motion','quick_bind_prepare twist_right independent quick_bind_check '
+                     'quick_bind_save fidelity_open quick_bind_reopened')],
+    'quick_independent': [('motion','quick_bind_prepare independent quick_bind_check '
+                           'quick_bind_save fidelity_open quick_bind_reopened')],
     'quick_bind': [('motion','quick_bind_prepare quick_bind_run quick_bind_check '
                     'quick_bind_save fidelity_open quick_bind_reopened')],
 }
@@ -216,7 +221,8 @@ def _coverage(report,folder):
 
 def run(cases=None, repeat=1, fail_fast=False):
     """Run selected cases serially. Abort on uncertain cleanup or transport failure."""
-    cases = list(CASES) if cases is None else cases
+    # Experimental Qt menu reclamation must be requested by name.
+    cases = [k for k in CASES if k!='memory_soak'] if cases is None else cases
     if (not isinstance(cases,(list,tuple)) or not cases or any(k not in CASES for k in cases)
             or type(repeat)!=int or not 1<=repeat<=100 or type(fail_fast)!=bool):
         raise ValueError('Choose named cases, repeat 1..100, boolean fail_fast')

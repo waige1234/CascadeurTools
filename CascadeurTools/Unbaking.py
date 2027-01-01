@@ -58,9 +58,10 @@ def configure(interpolation_difference=None, fingers_difference=None, ik_prefere
 
 def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None,
            scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False):
-    """Preserve baked samples or fit editable LINEAR spans with optional smooth FK Bezier spans.
+    """Preserve baked samples or fit editable LINEAR spans with optional mixed Bezier spans.
 
     Check the whole clip after one edit. Position uses scene units, rotation degrees.
+    With bezier_fk a complete rig can also use Bezier on coupled controls.
     Preserve keeps LimbDirection tracks baked. Editable can keep many keys.
     Partial means inspect the copy before any other edit.
     """

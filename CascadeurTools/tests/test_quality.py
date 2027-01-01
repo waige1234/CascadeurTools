@@ -115,6 +115,32 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_mixed_intervals_keep_existing_spans_and_exact_boundaries(self):
+        frames = list(range(12,31))
+        limits = dict(position=.05,rotation=.1,scalar=.001,scale=.0001)
+        curves = [('position',[[f,0,0] for f in frames])]
+        removed = {16,17}
+        plans = {'tip':dict(keep=sorted(set(frames)-removed),remove=sorted(removed)),
+                 'body':dict(keep=frames,remove=[])}
+        C._refine_mixed(frames,plans,list(plans),curves,{}, {},limits,{12,21,30})
+        for v in plans.values():
+            self.assertTrue({12,21,30}<=set(v['keep']))
+            self.assertEqual(sorted(v['keep']+v['remove']),frames)
+            self.assertTrue(all(f in v['keep'] and f+2 in v['keep'] and f+1 in v['remove']
+                                for f in v['bezier_starts']))
+        self.assertFalse({15,18}&set(plans['tip']['remove']))
+        self.assertTrue(removed<=set(plans['tip']['remove']))
+
+    def test_cubic_test_checks_discontinuities_and_quaternion_signs(self):
+        frames = list(range(10,19))
+        curves = [('rotation',[quat(i%2*360) for i in frames])]
+        test = C._cubic_test(frames,curves,dict(rotation=.1),{10,18})
+        self.assertTrue(test(4))
+        self.assertFalse(test(0))
+        self.assertFalse(test(2))
+        curves[0][1][4] = quat(16)
+        self.assertFalse(test(4))
+
     def test_bezier_option_is_explicit_and_editable_only(self):
         with patch.object(C,'_reduce') as write:
             for options in [dict(bezier_fk=True),dict(mode='editable',bezier_fk=1)]:

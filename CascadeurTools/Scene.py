@@ -6,6 +6,7 @@ All host calls must execute inside Cascadeur's GUI/scene-idle thread.
 from __future__ import annotations
 
 import fnmatch
+import functools
 import json
 import math
 from pathlib import Path
@@ -62,8 +63,9 @@ def activate(scene):
     return current(view)
 
 
-def _process_memory(trim=False):
-    """Windows PROCESS_MEMORY_COUNTERS_EX, restricted to the calling process."""
+@functools.lru_cache(maxsize=1)
+def _memory_api():
+    """Reuse the structure type. ctypes.POINTER retains every distinct target type."""
     import ctypes as c
     from ctypes import wintypes as w
     class Counters(c.Structure):
@@ -74,11 +76,18 @@ def _process_memory(trim=False):
     kernel = c.WinDLL('kernel32',use_last_error=True)
     api = c.WinDLL('psapi',use_last_error=True)
     kernel.GetCurrentProcess.restype = w.HANDLE
+    api.GetProcessMemoryInfo.argtypes = (w.HANDLE,c.POINTER(Counters),w.DWORD)
+    api.EmptyWorkingSet.argtypes = (w.HANDLE,)
+    return Counters,kernel,api
+
+
+def _process_memory(trim=False):
+    """Windows PROCESS_MEMORY_COUNTERS_EX, restricted to the calling process."""
+    import ctypes as c
+    Counters,kernel,api = _memory_api()
     process = kernel.GetCurrentProcess()
     stats = Counters()
     stats.cb = c.sizeof(stats)
-    api.GetProcessMemoryInfo.argtypes = (w.HANDLE,c.POINTER(Counters),w.DWORD)
-    api.EmptyWorkingSet.argtypes = (w.HANDLE,)
     if trim and not api.EmptyWorkingSet(process):
         raise c.WinError(c.get_last_error())
     if not api.GetProcessMemoryInfo(process,c.byref(stats),stats.cb):

@@ -160,7 +160,7 @@ def _history_mark():
     return h.record('history_mark',Scene.memory_guard())
 
 
-def _history_open():
+def _history_open(soak=False):
     from .. import Pose
     import shutil
     s = h._state
@@ -175,12 +175,19 @@ def _history_open():
         assert not path.exists()
         shutil.copy2(s['folder']/'fixture.casc',path)
     assert path.resolve().parent==s['folder'].resolve()
+    if soak:
+        collection = Scene.memory_guard(menus=True,compact=True,apply=True)
+        assert collection['ready'] and collection['menus']
+        h.record('soak_collection',collection)
     Scene.new()
     tab = manager.current_scene()
     assert tab not in tabs and not tab.get_path_name() and not Scene.current()['object_count']
     s['load_tab'] = tab
     report = Scene.open_file(path)
     assert manager.current_scene()==tab and Timeline.info()['frame_count']==124
+    if soak:
+        s.setdefault('series',[]).append(report['memory']['after'])
+        h.record('soak_loaded',Scene.memory_guard()['after'])
     return h.record('history_open',report['memory'])
 
 
@@ -202,11 +209,29 @@ def _history_close():
     return h.record('history_close',Scene.memory_guard())
 
 
-def _history_check():
+def _soak_summary(series):
+    """Describe the same pre-load measurement on each cycle, including warmup."""
+    import statistics
+    if len(series)<20:
+        raise ValueError('Need at least twenty loads')
+    result = {}
+    for field in ('resident_mib','private_mib'):
+        y = [s[field] for s in series]
+        result[field] = dict(first10=statistics.mean(y[:10]),last10=statistics.mean(y[-10:]),
+                             low=min(y),high=max(y),
+                             slope=statistics.linear_regression(range(len(y)),y).slope)
+    return result
+
+
+def _history_check(soak=False):
     from .. import Pose, Keyframe
     s = h._state
     Scene._memory_idle()
-    assert s['loads']==6 and Pose.check_position(**s['marker'])['matched']
+    assert s['loads']==(60 if soak else 6) and Pose.check_position(**s['marker'])['matched']
+    if soak:
+        assert len(s['series'])==s['loads']
+        h.record('soak_summary',_soak_summary(s['series']))
+        h.record('soak_final',Scene.memory_guard(menus=True,compact=True,apply=True))
     # Lower the guard's trigger in this test only. Never change host preferences.
     report = Scene.memory_guard(limit_mib=2200,reserve_mib=1050,apply=True)
     Scene.undo()
@@ -307,13 +332,16 @@ def _reduce(mode,bezier_fk=False,max_gap=None):
     if mode=='editable':
         assert result['layer_plans']==plan['layer_plans']
         assert result['removed_sections']==plan['planned_sections']
-        assert result['removed_sections']>={2:150,4:185,6:192}.get(max_gap,180)
+        assert result['removed_sections']>={2:150,4:185,6:210}.get(max_gap,180)
         if bezier_fk:
             assert result['bezier_sections']>0 and result['interpolation']=='MIXED'
             if max_gap is None:
-                assert result['removed_sections']>=202
+                assert result['removed_sections']>=214
                 assert sum(f<=84 for p in plan['layer_plans'].values() for f in p['remove'])>=45
-            assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if max_gap else .076)
+            if max_gap:
+                assert all(b-a<=max_gap for p in plan['layer_plans'].values()
+                           for a,b in zip(p['keep'],p['keep'][1:]))
+            assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if max_gap in (2,4) else .07)
     h._state['reduced_layout']=Keyframe.list_keys(details=True)
     return result['removed_sections']
 
@@ -356,8 +384,9 @@ def _fidelity_verify():
     assert error<=s['plan']['limits']['scalar']
     assert peak<=(.001 if s['plan']['mode']=='preserve' else .1)
     if s['plan'].get('bezier_sections'):
-        assert peak<(.055 if s['gap'] else .045)
-        assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if s['gap'] else .076)
+        short = s['gap'] in (2,4)
+        assert peak<(.055 if short else .041)
+        assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if short else .067)
     return h.compare('reopened_points')
 
 
@@ -399,6 +428,7 @@ def _stage(key):
         'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
         'history_mark':_history_mark,'history_open':_history_open,'history_close':_history_close,
         'history_check':_history_check,
+        'soak_open':lambda:_history_open(True),'soak_check':lambda:_history_check(True),
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
         'bezier_fk':lambda:_reduce('editable',True),
         **{'bezier_'+str(n):lambda n=n:_reduce('editable',True,n) for n in (2,4,6)},
@@ -416,6 +446,7 @@ def _stage(key):
         'stack_save':lambda:_workspace('stack_save'),'stack_change':lambda:_workspace('stack_change'),
         'stack_check':lambda:_workspace('stack_check'),
         'quick_bind_prepare':h.quick_bind_prepare,'quick_twist':h.quick_twist,'quick_bind_run':h.quick_bind_run,
+        'twist_right':lambda:h.quick_twist('right'),'independent':lambda:h.quick_bind_run(True),
         'quick_bind_check':h.quick_bind_check,'quick_bind_save':h.quick_bind_save,
         'quick_bind_reopened':lambda:h.quick_bind_check(True),'rig':lambda:h.build()['matched']}
     operation=operations[key]
@@ -469,7 +500,7 @@ def step(token,stage,kind=None,clip=None):
         return True
     if stage=='history_close':
         return _stage(stage)
-    if stage in ('quick_twist','quick_bind_run','quick_bind_check','quick_bind_save'):
+    if stage in ('quick_twist','twist_right','independent','quick_bind_run','quick_bind_check','quick_bind_save'):
         h.import_guard()
     else:
         h.guard()

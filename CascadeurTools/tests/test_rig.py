@@ -186,12 +186,14 @@ class BindPoseTests(unittest.TestCase):
             plan.assert_not_called()
 
     def test_knee_options_require_bind_before_host_access(self):
-        self.assertEqual([Rigging._knee_sides(k) for k in ('hinge','left','right','both')],
+        self.assertEqual([Rigging._hinge_sides(k) for k in ('hinge','left','right','both')],
                          ['','l','r','lr'])
         with patch.object(Rigging,'status') as status:
             for value in ('left','right','both',True,None,'knee_l'):
                 with self.assertRaises(ValueError):
                     Rigging.auto_rig(free_knees=value)
+                with self.assertRaises(ValueError):
+                    Rigging.auto_rig(free_elbows=value)
             status.assert_not_called()
 
     def test_bad_bind_fails_before_entering_rig_mode(self):

@@ -1,10 +1,10 @@
 # 使用 CascadeurTools
 
-侧扭动作在未绑定副本中比较 `use_bind_pose=True, free_knees="left"`、`"right"` 或 `"both"`。独立膝部会改变编辑自由度，默认保留铰链。私有内存预算可传 `Scene.open_file(path, private_limit_mib=12288)`。仅在已核实的专用空闲宿主检查 `Scene.memory_guard(menus=True)`，实验性菜单回收须显式加 `apply=True`，等下一次空闲后再核对私有提交量。
+侧扭动作在未绑定副本中比较 `use_bind_pose=True, free_knees="left"`、`"right"` 或 `"both"`。手臂在接近伸直时出现重开偏差，可在新副本中加 `free_elbows="both"`。独立旋转会改变编辑自由度，默认保留铰链。务必保存重开再检查全片。私有内存预算可传 `Scene.open_file(path, private_limit_mib=12288)`。仅在已核实的专用空闲宿主检查 `Scene.memory_guard(menus=True)`，实验性菜单回收须显式加 `apply=True`，等下一次空闲后再核对私有提交量。
 
 连续加载前读 `Scene.memory_guard()`，留意驻留量和私有提交量。`Scene.open_file` 在 Windows 上按默认阈值检查余量，必要时只回收当前进程。原生历史仍可能丢失，保留磁盘副本。见[连续加载与撤销](CascadeurTools/Quality.md#连续加载与撤销)。专用宿主仅留一个未命名空白页后再运行 `python -m CascadeurTools.Regression quick_bind quick_twist fidelity bezier_gaps placement history --fail-fast`。
 
-参考姿势绑定前关闭实验性 IK 和物理预览。近伸直时会微调已打键的手脚控制点，检查 `bind.arm_corrections`、`bind.knee_corrections` 与全片误差。高速动作可比较 `mode="editable"` 默认线性方案和 `bezier_fk=True`，检查原生切线的写后误差。不要依赖撤销历史恢复副本。
+参考姿势绑定前关闭实验性 IK 和物理预览。近伸直时会微调已打键的手脚控制点，检查 `bind.arm_corrections`、`bind.knee_corrections` 与全片误差。高速动作可比较 `mode="editable"` 默认线性方案和 `bezier_fk=True`，完整选轨还可能改变联动轨的插值，检查原生切线的写后误差。不要依赖撤销历史恢复副本。
 
 带动作的单个双足蒙皮人物先看 [Quick Rig 参考姿势](CascadeurTools/Quality.md#带动画的-quick-rig)。用 `Rigging.bind_plan` 检查主网格、道具、铰链和 `leg_calibration`，核对副本后用 `Rigging.auto_rig(..., use_bind_pose=True)`，检查 `bind.ok` 和膝、足误差。可编辑减键查看 `retained_layers`、逐轨 `layer_plans` 和总量 `planned_sections`。专用空白宿主可运行 `python -m CascadeurTools.Regression quick_bind fidelity placement --fail-fast`。
 

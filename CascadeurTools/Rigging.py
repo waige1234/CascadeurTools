@@ -648,21 +648,21 @@ def _verify_bind(context):
     return dict(report,ok=ok)
 
 
-def _knee_sides(value):
+def _hinge_sides(value):
     if value not in ('hinge','left','right','both'):
-        raise ValueError('Use hinge, left, right or both for free_knees')
+        raise ValueError('Use hinge, left, right or both for free_knees or free_elbows')
     return {'hinge':'','left':'l','right':'r','both':'lr'}[value]
 
 
-def _separate_knees(plan,sides):
-    """Keep distinct thigh and calf roll controls when generating the native rig."""
+def _separate_hinges(plan,knees,elbows):
+    """Keep independent upper/lower roll controls when generating the native rig."""
     from . import Pose
     import numpy as np
     bv = _core.domain_scene().behaviour_viewer()
     def linked(t,k):
         bh = bv.get_behaviour_reference(t,k)
         if bh.is_null():
-            raise ValueError('Missing knee prototype link: '+k)
+            raise ValueError('Missing hinge prototype link: '+k)
         return bv.get_behaviour_owner(bh)
     def pos(obj):
         return np.array(Pose.get_transform(obj,frame=0)['position'],float)
@@ -672,34 +672,38 @@ def _separate_knees(plan,sides):
         if not joint.is_null():
             links.setdefault(str(bv.get_behaviour_owner(joint)),[]).append(t)
     writes,pairs = [],{}
-    for side in sides:
-        upper,lower,_ = plan['knees'][side]
+    for group,side in [('knees',s) for s in knees]+[('arms',s) for s in elbows]:
+        upper,lower,_ = plan[group][side]
         if any(len(links.get(k,()))!=1 for k in (upper,lower)):
-            raise ValueError('Expected unique knee prototypes')
-        thigh,calf = links[upper][0],links[lower][0]
-        a,b = (linked(t,'additional_point') for t in (thigh,calf))
-        v = pos(a)-pos(linked(thigh,'direction_point'))
+            raise ValueError('Expected unique hinge prototypes')
+        proximal,distal = links[upper][0],links[lower][0]
+        a,b = (linked(t,'additional_point') for t in (proximal,distal))
+        v = pos(a)-pos(linked(proximal,'direction_point'))
         # The bundled proxy reader merges additional points closer than
         # 0.01 units. Extend the radius, retaining its original direction.
         if (a==b or not np.isfinite(v).all() or np.linalg.norm(v)<.2 or
                 np.linalg.norm(pos(a)-pos(b))>=.01):
             raise ValueError('Expected distinct, coincident hinge prototypes of sufficient size')
         writes.append(dict(object=a,position=(pos(a)+.12*v).tolist()))
-        pairs[side] = a,b
+        pairs[group,side] = a,b
+    if len(set(obj for pair in pairs.values() for obj in pair))!=2*len(pairs):
+        raise ValueError('Overlapping hinge prototypes')
     Pose.set_transforms(writes,frame=0)
     gaps = {s:float(np.linalg.norm(pos(a)-pos(b))) for s,(a,b) in pairs.items()}
     if any(not math.isfinite(x) or x<=.01 for x in gaps.values()):
-        raise RuntimeError('Knee prototype separation failed. Inspect rig mode before continuing.')
-    plan['free_knees'] = gaps
+        raise RuntimeError('Hinge prototype separation failed. Inspect rig mode before continuing.')
+    for key,group in [('free_knees','knees'),('free_elbows','arms')]:
+        if any(g==group for g,s in gaps):
+            plan[key] = {s:d for (g,s),d in gaps.items() if g==group}
 
 
 def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None,
-             use_bind_pose=False, *, free_knees='hinge'):
+             use_bind_pose=False, *, free_knees='hinge', free_elbows='hinge'):
     """Build a rig, optionally using a skinned biped's rest pose and checking its motion."""
     from . import _host
-    sides = _knee_sides(free_knees)
-    if sides and use_bind_pose is not True:
-        raise ValueError('Independent knee rotation requires use_bind_pose=True')
+    sides,elbows = _hinge_sides(free_knees),_hinge_sides(free_elbows)
+    if (sides or elbows) and use_bind_pose is not True:
+        raise ValueError('Independent rotation requires use_bind_pose=True')
     if not isinstance(allow_hinge_warnings,bool):
         raise ValueError('Expected boolean allow_hinge_warnings')
     if create_autoposing is not None and not isinstance(create_autoposing,bool):
@@ -726,8 +730,8 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
         raise RuntimeError('No confirmed prototypes; inspect active rig mode before proceeding')
     if create_autoposing is not None:
         configure(create_autoposing=create_autoposing)
-    if sides:
-        _separate_knees(context['plan'],sides)
+    if sides or elbows:
+        _separate_hinges(context['plan'],sides,elbows)
     observed = finish()
     if len(observed['rigs'])!=1 or observed['joint_count']!=before['joint_count']:
         raise RuntimeError('Final rig or joint count mismatch')
@@ -736,7 +740,8 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
     if use_bind_pose:
         try:
             baseline = context['baseline']['global']
-            context['arm_corrections'] = _refine_reach(baseline,context['plan']['arms'],fine=bool(sides))
+            arms = {s:k for s,k in context['plan']['arms'].items() if s not in elbows}
+            context['arm_corrections'] = _refine_reach(baseline,arms,fine=bool(sides))
             hinges = {s:k for s,k in context['plan']['calibrated_legs'].items() if s not in sides}
             context['knee_corrections'] = _refine_reach(baseline,hinges,True)
             result['bind'] = _verify_bind(context)

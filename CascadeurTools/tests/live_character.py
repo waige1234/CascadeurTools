@@ -509,19 +509,21 @@ def quick_bind_prepare():
     return result
 
 
-def quick_twist():
-    """Introduce small non-hinge turns on both legs of the test import."""
+def quick_twist(sides='both'):
+    """Introduce small non-hinge turns on the specified legs of the test import."""
     from .. import Pose
     from ..SkinRelay import _multiply
     import_guard()
     if _state.get('quick_bind_started') or _state.get('twist'):
         raise RuntimeError('Expected a fresh GLB fixture')
     tracks = _state['quick_bind']['joints']['local']['tracks']
-    _state['twist'] = True
+    _state['twist'] = Rigging._hinge_sides(sides)
     for f in range(45,61):
         t = (f-52.5)/7.5
         specs = []
         for side,sign in (('l',1),('r',-1)):
+            if side not in _state['twist']:
+                continue
             for bone,angle in (('thigh',t*.05),('calf',math.sin(2*t)*.002)):
                 key = bone+'_'+side
                 q = tracks[key]['values']['rotation'][51]
@@ -531,7 +533,7 @@ def quick_twist():
     _state['quick_bind'] = _quick_samples()
 
 
-def quick_bind_run():
+def quick_bind_run(independent=False):
     """Build the imported fixture without accepting hinge warnings."""
     import_guard()
     if 'quick_bind' not in _state or _state.get('quick_bind_started'):
@@ -539,20 +541,27 @@ def quick_bind_run():
     path = _core.install_root()/'resources/autorig_templates/standard.qrigcasc'
     plan = record('quick_bind_plan',Rigging.bind_plan(path=path))
     assert len(plan['props'])==2 and len(plan['meshes'])==3
-    twist = _state.get('twist',False)
-    if not twist:
+    twist = _state.get('twist','')
+    if 'l' not in twist:
         assert plan['leg_calibration']['calf_l']['frame']==51
     assert all(plan['hinges_bind'][leg]['safe'] and not plan['hinges_before'][leg]['safe']
                for leg in ('calf_l','calf_r'))
     _state['quick_bind_started'] = True
-    result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True,
-                    free_knees='both' if twist else 'hinge'))
-    if twist:
-        assert set(result['bind']['free_knees'])=={'l','r'} and not result['bind']['knee_corrections']
+    knees = 'both' if independent and not twist else {'':'hinge','r':'right','l':'left','lr':'both'}[twist]
+    _state['free_knees'] = Rigging._hinge_sides(knees)
+    _state['independent'] = independent
+    result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True,free_knees=knees,
+                    free_elbows='both' if independent else 'hinge'))
     if (result['status']!='completed' or result.get('warning')
             or result['matched']!=45 or result['prototypes']!=45):
         raise AssertionError(result)
     changes = result['bind']['arm_corrections']
+    if twist or independent:
+        assert set(result['bind']['free_knees'])==set(Rigging._hinge_sides(knees))
+        assert all(t['side'] not in result['bind']['free_knees'] for t in result['bind']['knee_corrections'])
+    if independent:
+        assert not changes and set(result['bind']['free_elbows'])=={'l','r'}
+        return result
     assert any(t['side']=='r' and t['frame']==56 and t['ok'] and
                t['observed'][0]<.001 and t['observed'][1]<.003 for t in changes)
     assert any(t['side']=='l' and t['frame']==56 and t['ok'] and t['offset']<0 and
@@ -620,14 +629,19 @@ def quick_bind_check(reopened=False):
         for side in ('l','r'):
             key = 'calf_'+side
             pair = [dict(s,tracks={key:s['tracks'][key]}) for s in (before['joints']['global'],after['joints']['global'])]
-            tol = .002 if _state.get('twist') else .02
+            free = side in _state['free_knees']
+            tol = .002 if free else .02
             metric = AnimationDiff._compare(*pair,position=.01,rotation=tol,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
+            if free:
+                ok &= metric['metrics']['position']['max']<.0004 and metric['metrics']['rotation']['max']<.002
         for key,pos,rot in [('forearm_r',.009,.022),('forearm_l',.009,.022),
                             ('hand_r',.001,.005),('hand_l',.001,.005)]:
             pair = [dict(s,tracks={key:s['tracks'][key]}) for s in
                     (before['joints']['global'],after['joints']['global'])]
+            if _state.get('independent'):
+                pos,rot = .0004,.002
             metric = AnimationDiff._compare(*pair,position=pos,rotation=rot,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
@@ -635,9 +649,12 @@ def quick_bind_check(reopened=False):
             errors = np.linalg.norm(current-before['skin'][name],axis=2)
             frame,vertex = np.unravel_index(errors.argmax(),errors.shape)
             peak = float(errors.max())
-            report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=.025,
+            threshold = .025
+            if _state.get('independent'):
+                threshold = .001 if len(_state['free_knees'])==2 else .004
+            report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=threshold,
                                             frame=int(frame),vertex=int(vertex))
-            ok &= peak<=.025
+            ok &= peak<=threshold
         record('quick_bind_reopened' if reopened else 'quick_bind_check',dict(report,ok=ok))
         if not ok:
             raise AssertionError('Quick Rig fidelity exceeded limits, inspect quick_bind_check')

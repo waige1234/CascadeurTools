@@ -73,10 +73,12 @@ def _has_ref(value):
 
 def _validate_rig_options(options, allow_refs):
     inspect.signature(Rigging.auto_rig).bind(**options)
-    knees = options.get('free_knees','hinge')
     bind = options.get('use_bind_pose',False)
-    if not _deferred(knees,allow_refs) and Rigging._knee_sides(knees) and not _deferred(bind,allow_refs) and bind is not True:
-        raise ValueError('Independent knee rotation requires use_bind_pose=True')
+    for field in ('free_knees','free_elbows'):
+        value = options.get(field,'hinge')
+        if (not _deferred(value,allow_refs) and Rigging._hinge_sides(value)
+                and not _deferred(bind,allow_refs) and bind is not True):
+            raise ValueError('Independent rotation requires use_bind_pose=True')
     for name in ('allow_hinge_warnings', 'create_autoposing', 'use_bind_pose'):
         value = options.get(name, False)
         if name == 'create_autoposing' and value is None:

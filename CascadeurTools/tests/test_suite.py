@@ -7,6 +7,20 @@ from CascadeurTools import Bridge, Regression as suite, _state, Scene
 
 
 class TestSuite(unittest.TestCase):
+    def test_long_load_case_is_opt_in_and_measures_both_budgets(self):
+        from CascadeurTools.tests.live_suite import _soak_summary
+        with tempfile.TemporaryDirectory() as root, patch.object(suite,'__file__',str(Path(root)/'test.py')), \
+                patch.object(suite,'_call',return_value=[]),patch.object(suite,'_coverage'), \
+                patch.object(suite,'_fixture',return_value=None):
+            self.assertNotIn('memory_soak',[case['case'] for case in suite.run()['results']])
+        self.assertEqual(suite.CASES['memory_soak'][0][1].split().count('soak_open'),60)
+        with self.assertRaises(ValueError):
+            _soak_summary([])
+        summary = _soak_summary([dict(resident_mib=2000-i,private_mib=4500+3*i) for i in range(60)])
+        self.assertEqual(summary['resident_mib']['slope'],-1)
+        self.assertEqual(summary['private_mib'],dict(first10=4513.5,last10=4663.5,
+                                                   low=4500,high=4677,slope=3))
+
     def test_regression_refuses_open_work_before_collection(self):
         from CascadeurTools.tests import live_suite
         for tabs,count in (([dict(path='file.casc')],0),([dict(path='')],1),

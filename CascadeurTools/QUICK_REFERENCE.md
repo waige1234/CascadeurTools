@@ -64,7 +64,7 @@
 ## Rigging
 
 - `Rigging.add_elements(joint_pairs, options=None, allow_warnings=False, scene=None)` — Build prototype elements from explicit [[start_joint,end_joint_or_null]].
-- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None, use_bind_pose=False, *, free_knees='hinge')` — Build a rig, optionally using a skinned biped's rest pose and checking its motion.
+- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None, use_bind_pose=False, *, free_knees='hinge', free_elbows='hinge')` — Build a rig, optionally using a skinned biped's rest pose and checking its motion.
 - `Rigging.bind_plan(path=None, content=None, overrides=None)` — Preview biped skin, hinge directions and static props for use_bind_pose=True.
 - `Rigging.build_from_json(path=None, data=None, allow_warnings=False, scene=None)` — Build a final rig using the installed RigBuilder JSON schema.
 - `Rigging.configure(mirror_plane=None, create_autoposing=None, axis_after_qrt=None, scene=None)` — Set documented Quick Rig options; plane/axis use native integer enums.
@@ -238,7 +238,7 @@
 - `Unbaking.configure(interpolation_difference=None, fingers_difference=None, ik_preference=None, clamp_preference=None)` — 写入并回读，后三项为应用偏好。
 
 - `Unbaking.settings(scene=None)` — 读取反烘焙误差、手指误差、IK 偏好和插值偏好。
-- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False)` — 保留固定采样或拟合可编辑区间，可选 FK 贝塞尔减键，写后核验整段。
+- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False)` — 保留固定采样或拟合可编辑区间，可选混合贝塞尔减键，写后核验整段。
 
 ## Jobs
 
