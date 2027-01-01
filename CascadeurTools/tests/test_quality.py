@@ -155,11 +155,62 @@ class Curves(unittest.TestCase):
                     dict(position=.05,rotation=.1,scale=.0001,scalar=.001),{0,33},None)
             original = C._editable_plan(*args)
             alt = C._editable_plan(*args,bezier_fk=True)
+            limited = C._editable_plan(*args[:-1],3,bezier_fk=True)
         self.assertEqual(original['planned_sections'],0)
         layer = alt['layer_plans']['A']
-        self.assertEqual([a+1 for a in layer['bezier_starts']],layer['remove'])
+        intervals = dict(zip(layer['keep'],layer['keep'][1:]))
+        cubic = [(a,intervals[a]) for a in layer['bezier_starts']]
+        self.assertEqual([f for a,b in cubic for f in range(a+1,b)],layer['remove'])
+        self.assertEqual(max(b-a for a,b in cubic),4)
+        self.assertEqual([b-a for a,b in cubic[:2]+cubic[-2:]],[2,2,2,2])
+        self.assertGreater(cubic[0][0],0)
+        self.assertLess(cubic[-1][1],33)
+        self.assertGreater(alt['planned_sections'],limited['planned_sections'])
+        keep = limited['layer_plans']['A']['keep']
+        self.assertTrue(all(b-a<=3 for a,b in zip(keep,keep[1:])))
         self.assertEqual(len(layer['remove']),alt['planned_sections'])
         self.assertFalse(set(layer['keep']) & set(layer['remove']))
+
+    def test_wider_bezier_spans_recheck_curvature(self):
+        frames = list(range(30,64))
+        curves = [('position',[[.08*i*i+.03*math.cos(i*math.pi/3),0,0]
+                               for i in range(len(frames))])]
+        added = C._smooth_fk(frames,curves,dict(position=.05),dict(remove=[]),{30,63},set(),None)
+        self.assertTrue({41,42,44,46,48,49,50}<=set(added))
+        self.assertNotIn(45,added)
+
+    def test_bezier_lead_in_keeps_linear_tail_and_fixed_frames(self):
+        frames = list(range(30,64))
+        curves = [('position',[[i*i/128,0,0] for i in range(len(frames))])]
+        # A longer cubic fit removes fifteen keys but reinstates thirteen.
+        # The shorter fit removes three with no reinstatement.
+        plan = dict(remove=list(range(48,61)))
+        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),None)
+        self.assertEqual(added,[36,38,40])
+        self.assertEqual(plan['remove'],list(range(48,61)))
+        # The nine remaining intervals in the tail already have stride two.
+        # Equal net gains should leave their interpolation untouched.
+        plan = dict(remove=list(range(44,61,2)))
+        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),2)
+        self.assertEqual(added,[36,38,40])
+        self.assertEqual(plan['remove'],list(range(44,61,2)))
+        tail = list(range(42,63))
+        plan = dict(remove=tail.copy())
+        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),None)
+        self.assertEqual(added,[36,38,40])
+        self.assertEqual(plan['remove'],tail)
+        plan = dict(remove=[41]+tail)
+        self.assertEqual(C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),None),[])
+        self.assertEqual(plan['remove'],[41]+tail)
+
+    def test_bezier_gap_preserves_short_shared_ik_spans(self):
+        data = dict(points=sample([0.,0.,0.,0.,0.,2.,0.,0.]))
+        args = (list(range(8)),data,{'A':{'a'}},{'A':{}},
+                dict(position=.8,rotation=.1,scale=.0001,scalar=.001),{0,7})
+        normal = C._editable_plan(*args,None,bezier_fk=True)
+        self.assertEqual(normal['keep'],[0,4,5,6,7])
+        self.assertEqual(C._editable_plan(*args,4,bezier_fk=True)['keep'],normal['keep'])
+        self.assertEqual(C._editable_plan(*args,2,bezier_fk=True)['keep'],[0,2,4,5,6,7])
 
     def test_quiet_hinges_check_only_target_range_and_all_controls(self):
         frames = [1,2,3]
@@ -268,16 +319,21 @@ class Curves(unittest.TestCase):
         local['a']['parent']='tip'
         local['base']['parent']='finger'
         limits = dict(position=.05,rotation=.1,scale=.0001,scalar=.001)
-        def plans(retained=()):
+        def plans(retained=(),bezier=False):
             with patch.object(ct.Sampling,'capture',return_value=dict(
                     tracks={'finger':local['a'],'end':local['base']})):
                 return C._editable_plan(frames,data,layers,{k:{} for k in layers},limits,
-                                        {5,7,9},2,{'bend','pole'},retained_controls=retained)['layer_plans']
+                                        {5,7,9},2,{'bend','pole'},bezier,retained)['layer_plans']
         p = plans()
         self.assertTrue(p['hinge']['paired'])
         self.assertEqual(p['hinge']['remove'],[6,8])
         self.assertEqual(p['target']['remove'],[6,8])
         self.assertEqual(p['fk']['remove'],[8])  # Parent reserves its own motion at 6.
+        joints['end']['values']['position'][8] = [82.044,0,0]
+        self.assertEqual(plans()['target']['remove'],[6,8])
+        self.assertEqual(plans(bezier=True)['target']['remove'],[6])
+        self.assertEqual(plans(bezier=True)['hinge']['remove'],[6])
+        joints['end']['values']['position'][8] = [82,0,0]
         layers['fk'].remove('end')
         self.assertEqual(plans()['target']['remove'],[])
         layers['fk'].add('end')

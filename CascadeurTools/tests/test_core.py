@@ -8,6 +8,53 @@ from CascadeurTools import _core, API, Bridge
 
 
 class CoreTests(unittest.TestCase):
+    def test_memory_guard_is_read_only_until_pressure_and_opt_in(self):
+        import sys
+        from CascadeurTools import Scene, InteractiveIK
+        low = dict(resident_mib=500,private_mib=9000)
+        high = dict(resident_mib=4464,private_mib=9000)
+        with patch.object(sys,'platform','win32'), patch.object(_core,'app'), \
+                patch.object(Scene,'_memory_idle') as idle, patch('gc.collect') as gc, \
+                patch.object(InteractiveIK,'_prepare_ui'), \
+                patch.object(Scene,'_process_memory',side_effect=[low,high,high,high,low]) as read:
+            self.assertTrue(Scene.memory_guard(apply=True)['ready'])
+            self.assertFalse(Scene.memory_guard()['ready'])
+            idle.assert_not_called()
+            gc.assert_not_called()
+            result = Scene.memory_guard(apply=True)
+            self.assertEqual(result['actions'],['python_gc','qml_gc','trim'])
+            self.assertEqual(result['after'],low)
+            self.assertTrue(result['ready'])
+            read.assert_called_with(trim=True)
+            gc.assert_called_once_with(2)
+
+    def test_memory_guard_checks_busy_and_refuses_load_if_still_high(self):
+        import sys
+        from CascadeurTools import Scene, InteractiveIK
+        high = dict(resident_mib=5000,private_mib=7000)
+        with patch.object(sys,'platform','win32'), patch.object(_core,'app') as app, \
+                patch.object(Scene,'_process_memory',return_value=high), \
+                patch.object(InteractiveIK,'_prepare_ui'), patch('gc.collect') as gc:
+            with patch.object(Scene,'_pending_imports',[object()]):
+                with self.assertRaisesRegex(_core.CascadeurError,'idle'):
+                    Scene._before_load()
+            gc.assert_not_called()
+            with patch.object(Scene,'_memory_idle'), patch('pathlib.Path.is_file',return_value=True):
+                with self.assertRaisesRegex(_core.CascadeurError,'headroom'):
+                    Scene.open_file('test.casc')
+            app.return_value.get_data_source_manager.assert_not_called()
+
+    def test_memory_guard_validation_and_unsupported_platform(self):
+        import sys
+        from CascadeurTools import Scene
+        for args in (dict(apply=1),dict(limit_mib=1),dict(reserve_mib=True),
+                     dict(limit_mib=2.5),dict(reserve_mib=0)):
+            with self.assertRaises(ValueError):
+                Scene.memory_guard(**args)
+        with patch.object(sys,'platform','linux'),patch.object(Scene,'_process_memory') as read:
+            self.assertIsNone(Scene._before_load()['ready'])
+            read.assert_not_called()
+
     def test_checkout_and_editor_paths_are_independent(self):
         from pathlib import Path
         import os

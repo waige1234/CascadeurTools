@@ -62,6 +62,7 @@ CASES = {
     'keys': [('motion','keys curves')],
     'unbaking': [('motion','bake unbake poll verify_bake')],
     'placement': [('motion','place_hand poll place_verify place_restored')],
+    'history': [('motion','history_mark '+'history_open history_close '*6+'history_check')],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
                  for mode in ('preserve','editable','bezier_fk')],
     'rig': [('rig','rig')],

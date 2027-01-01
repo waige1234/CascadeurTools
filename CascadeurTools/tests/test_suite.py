@@ -7,6 +7,17 @@ from CascadeurTools import Bridge, Regression as suite, _state, Scene
 
 
 class TestSuite(unittest.TestCase):
+    def test_regression_refuses_open_work_before_collection(self):
+        from CascadeurTools.tests import live_suite
+        for tabs,count in (([dict(path='file.casc')],0),([dict(path='')],1),
+                           ([dict(path='')]*2,0)):
+            with patch.object(live_suite,'_idle'),patch.object(Scene,'list_scenes',return_value=tabs), \
+                    patch.object(Scene,'current',return_value=dict(object_count=count)), \
+                    patch.object(Scene,'_before_load') as collect:
+                with self.assertRaisesRegex(RuntimeError,'dedicated host'):
+                    live_suite.step('test','preflight')
+                collect.assert_not_called()
+
     def test_unknown_and_empty(self):
         with patch.object(suite,'_call') as run:
             for cases in (['pose','bogus'],[], 'rig'):

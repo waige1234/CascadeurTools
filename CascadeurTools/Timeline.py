@@ -339,6 +339,9 @@ def expand_folder(folder_id,expanded=True):
         if parent in path:
             raise ValueError('Invalid folder ancestry')
         path.append(parent)
+    # A generated rig may reopen with just the collapsed scene root.
+    # showExpanded() only reveals rows already marked as expanded.
+    path.append(lv.root_id())
     model = _host._eval('viewModel.currentSceneView.timelineViewModel.layersTree.layersModel')
     hidden = model.property('isExpandedHidden')
     if hidden:
@@ -347,6 +350,8 @@ def expand_folder(folder_id,expanded=True):
     try:
         for current in reversed(path):
             rows = _tree_rows(ds,model)
+            if current not in rows:
+                raise _core.CapabilityError('Folder missing after expanding parent. Check the active timeline.')
             row,old = rows[current]
             target = expanded if current==i else True
             if old!=target:
@@ -356,7 +361,8 @@ def expand_folder(folder_id,expanded=True):
                     if any(child in rows and rows[child][1] for child in lv.folder(current).children_ordered()):
                         raise ValueError('Collapse expanded child folders first')
                     _host._eval(f'viewModel.currentSceneView.timelineViewModel.layersTree.layersModel.collapse({row})')
-                if _tree_rows(ds,model)[current][1]!=target:
+                observed = _tree_rows(ds,model).get(current)
+                if observed is None or observed[1]!=target:
                     raise _core.CascadeurError('Folder expansion failed')
                 changed.append(str(current))
     finally:

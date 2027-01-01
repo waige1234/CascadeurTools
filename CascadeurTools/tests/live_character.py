@@ -38,11 +38,12 @@ def begin(kind='rig'):
         if blank in _state['tabs']:
             raise RuntimeError('No new tab created')
         _state['blank'] = blank
-        Scene.open_file(target.as_posix())
+        loaded = Scene.open_file(target.as_posix())
         test = manager.current_scene()
         if test in _state['tabs'] or Path(test.get_path_name()).resolve() != target.resolve():
             raise RuntimeError('Fixture did not open in its own tab')
         _state['test'] = test
+        record('load_memory',loaded['memory'])
         return record('begin', inspect())
     except Exception:
         finish()
@@ -73,8 +74,13 @@ def reopen_saved(name='saved.casc'):
     path = (_state['folder']/name).resolve()
     if path not in _owned_paths() or path != Path(_state['test'].get_path_name()).resolve():
         raise RuntimeError('Not the saved test file')
+    record('reopen_memory',Scene._before_load())
     manager = _core.app().get_scene_manager()
     Scene.close(_state['test'],discard=True)
+    if _state['test'] in manager.scenes():
+        raise RuntimeError('Saved fixture is still open')
+    _state.pop('test')
+    _state.pop('blank',None)
     tabs = list(manager.scenes())
     Scene.new()
     blank = manager.current_scene()
@@ -522,6 +528,8 @@ def quick_bind_run():
     changes = result['bind']['arm_corrections']
     assert any(t['side']=='r' and t['frame']==56 and t['ok'] and
                t['observed'][0]<.001 and t['observed'][1]<.003 for t in changes)
+    assert any(t['side']=='l' and t['frame']==56 and t['ok'] and t['offset']<0 and
+               t['observed'][0]<.005 and t['observed'][1]<.012 for t in changes)
     return result
 
 
@@ -588,7 +596,7 @@ def quick_bind_check(reopened=False):
             metric = AnimationDiff._compare(*pair,position=.01,rotation=.02,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
-        for key,pos,rot in [('forearm_r',.009,.022),('forearm_l',.02,.05),
+        for key,pos,rot in [('forearm_r',.009,.022),('forearm_l',.009,.022),
                             ('hand_r',.001,.005),('hand_l',.001,.005)]:
             pair = [dict(s,tracks={key:s['tracks'][key]}) for s in
                     (before['joints']['global'],after['joints']['global'])]
@@ -696,6 +704,9 @@ def finish():
         manager.set_current_scene(original)
     result = {'restored':manager.current_scene()==original and list(manager.scenes())==_state['tabs'],
               'artifact_dir':str(_state['folder'])}
-    record('finish', result)
-    _state = None
+    try:
+        record('finish', result)
+    finally:
+        if result['restored']:
+            _state = None
     return result

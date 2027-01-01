@@ -7,6 +7,25 @@ from CascadeurTools.tests.test_animation import FakeHost
 
 
 class AnimationControls(unittest.TestCase):
+    def test_reopened_rig_expands_root_before_nested_track(self):
+        from unittest.mock import Mock,call
+        from CascadeurTools import _host
+        ds,model = Mock(),Mock()
+        lv = ds.layers_viewer.return_value
+        lv.root_id.return_value = 'root'
+        lv.folders_map.return_value = {'root':None,'arm':None}
+        lv.folder.return_value.header.parent = 'root'
+        model.property.return_value = True
+        closed = dict(root=(0,False))
+        shown = dict(root=(0,True),arm=(2,False))
+        expanded = dict(shown,arm=(2,True))
+        with patch.object(_core,'domain_scene',return_value=ds), \
+                patch.object(_host,'_eval',return_value=model), \
+                patch.object(a.Timeline,'_tree_rows',side_effect=[closed,shown,shown,expanded]):
+            self.assertEqual(a.Timeline.expand_folder('arm')['changed'],['root','arm'])
+        self.assertEqual(model.expand.call_args_list,[call(0),call(2)])
+        model.hideExpanded.assert_called_once()
+
     def test_tween_validation(self):
         for mode,factor in [('bad',1),('next',True),('next',float('nan')),('next',0),('next',1.01)]:
             with self.assertRaises(ValueError):

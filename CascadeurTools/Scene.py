@@ -62,6 +62,81 @@ def activate(scene):
     return current(view)
 
 
+def _process_memory(trim=False):
+    """Windows PROCESS_MEMORY_COUNTERS_EX, restricted to the calling process."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    class Counters(c.Structure):
+        _fields_ = [('cb',w.DWORD), ('faults',w.DWORD)] + [
+            (name,c.c_size_t) for name in
+            ('peak','resident','peak_paged','paged','peak_nonpaged','nonpaged',
+             'pagefile','peak_pagefile','private')]
+    kernel = c.WinDLL('kernel32',use_last_error=True)
+    api = c.WinDLL('psapi',use_last_error=True)
+    kernel.GetCurrentProcess.restype = w.HANDLE
+    process = kernel.GetCurrentProcess()
+    stats = Counters()
+    stats.cb = c.sizeof(stats)
+    api.GetProcessMemoryInfo.argtypes = (w.HANDLE,c.POINTER(Counters),w.DWORD)
+    api.EmptyWorkingSet.argtypes = (w.HANDLE,)
+    if trim and not api.EmptyWorkingSet(process):
+        raise c.WinError(c.get_last_error())
+    if not api.GetProcessMemoryInfo(process,c.byref(stats),stats.cb):
+        raise c.WinError(c.get_last_error())
+    # Round up so the guard never overstates remaining headroom.
+    return dict(resident_mib=math.ceil(stats.resident/1048576),
+                private_mib=math.ceil(stats.private/1048576))
+
+
+def _memory_idle():
+    from . import _host, IKConstraints, Workflow, AutoPhysics
+    if (_pending_imports or _host.dialog() or IKConstraints._busy() or
+            IKConstraints._active is not None or Workflow.active() or AutoPhysics.enabled()):
+        raise _core.CascadeurError('Wait for idle with no pending import, operation, IK or physics preview')
+
+
+def memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False):
+    """Check resident headroom before loading. On Windows, opt in to idle GC and working-set trim."""
+    import sys
+    if (type(apply)!=bool or type(limit_mib)!=int or type(reserve_mib)!=int
+            or not 0<reserve_mib<limit_mib):
+        raise ValueError('Require boolean apply and integer 0 < reserve_mib < limit_mib')
+    if sys.platform!='win32':
+        return dict(status='unsupported',applied=False,ready=None)
+    _core.app()
+    before = after = _process_memory()
+    threshold = limit_mib-reserve_mib
+    actions = []
+    if apply and before['resident_mib']>=threshold:
+        import gc
+        from . import InteractiveIK
+        _memory_idle()
+        gc.collect(2)
+        actions.append('python_gc')
+        try:
+            InteractiveIK._prepare_ui()
+            actions.append('qml_gc')
+        except (ImportError,_core.CapabilityError):
+            pass
+        after = _process_memory()
+        if after['resident_mib']>=threshold:
+            _memory_idle()
+            after = _process_memory(trim=True)
+            actions.append('trim')
+    ready = after['resident_mib']<threshold
+    return dict(status='ready' if ready else 'pressure',ready=ready,applied=bool(actions),
+                limit_mib=limit_mib,reserve_mib=reserve_mib,actions=actions,
+                before=before,after=after)
+
+
+def _before_load():
+    report = memory_guard(apply=True)
+    if report['ready'] is False:
+        raise _core.CascadeurError('Insufficient resident memory headroom for another scene. '
+                                   'Save a copy and check Scene.memory_guard() before continuing.')
+    return report
+
+
 def open_file(path):
     """Load a .casc file through DataSourceManager, including auxiliary data."""
     path = Path(path).expanduser().resolve()
@@ -69,10 +144,11 @@ def open_file(path):
         raise FileNotFoundError(str(path))
     if path.suffix.lower() != ".casc":
         raise ValueError("Use FBX.import_scene or FBX.import_glb for exchange files")
+    memory = _before_load()
     if _core.app().get_data_source_manager().load_scene(path.as_posix()) is False:
         raise RuntimeError("Cascadeur failed to load scene: " + str(path))
     _protect_import(_core.domain_scene())
-    return {"status": "loaded", "path": str(path), "current": current()}
+    return {"status": "loaded", "path": str(path), "current": current(), "memory": memory}
 
 
 def save(scene=None):

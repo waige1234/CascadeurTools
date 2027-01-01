@@ -503,15 +503,16 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
     if max_gap==1 or not curves:
         return []
     blocked = set(fixed) | set(inherited)
-    def eligible(i,ratio=.38):
-        if not blocked.isdisjoint(frames[i-2:i+3]):
+    def eligible(i,ratio=.38,stride=1):
+        left,right = i-2*stride,i+2*stride+1
+        if not blocked.isdisjoint(frames[left:right]):
             return False
         for ch,v in curves:
-            a,b,x,c,d = v[i-2:i+3]
+            a,b,x,c,d = v[left:right:stride]
             if ch=='rotation':
                 a,b,c,d = [q if sum(t*s for t,s in zip(q,x))>=0 else [-t for t in q]
                            for q in (a,b,c,d)]
-            # Cubic through four neighboring samples at offsets -2, -1, 1, 2.
+            # Cubic through samples at offsets (-2, -1, 1, 2) times stride.
             # This is a smoothness estimate. Verify native tangents on readback.
             pred = [(4*(t+u)-s-w)/6 for s,t,u,w in zip(a,b,c,d)]
             if ch=='rotation':
@@ -520,7 +521,7 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
                 pred = Q._unit(pred)
             if D._distance(ch,pred,x)>limits[ch]*ratio:
                 return False
-            if D._distance(ch,_blend(ch,b,c,.5),x)>limits[ch]*3.5:
+            if D._distance(ch,_blend(ch,b,c,.5),x)>limits[ch]*3.5*stride**2:
                 return False
         return True
     groups,run = [],[]
@@ -543,11 +544,36 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
         if not eligible(candidate[-1]-frames[0],.1):
             candidate.pop()
         region = set(range(candidate[0]-2,candidate[-1]+3))
-        if len(removed & region) >= len(candidate):
-            continue
-        # Never truncate a linear span on the boundary.
+        # Leave the end intervals short. Interior knots on smooth cubic runs
+        # can be sparser when the requested gap permits it.
+        if (max_gap is None or max_gap>=4) and len(candidate)>=6:
+            interior = [f+1 for f in candidate[2:-3:2]
+                        if eligible(f+1-frames[0],.65,stride=2)]
+            # When widening the first interior span, keep the first sample
+            # as an extra tangent anchor and ease into it with a three-frame gap.
+            if candidate[2]+1 in interior:
+                candidate[:3] = [candidate[0]+1,candidate[1]+1]
+            candidate = sorted(candidate+interior)
+        gain = max(0,len(candidate)-len(removed & region))
         if {min(region)-1,max(region)+1} & removed:
-            continue
+            gain = 0
+        if gain<=3:
+            # A long linear tail can obscure a short curved lead-in. Pick
+            # a low-curvature entry and stop before reaching the linear span.
+            def curvature(f):
+                i = f-frames[0]
+                return max((D._distance(ch,_blend(ch,v[i-1],v[i+1],.5),v[i])/limits[ch]
+                            for ch,v in curves if limits[ch]),default=0.)
+            start = min(group[3:6],key=curvature)
+            lead = set(range(start-1,start+6))
+            # Prefer fewer tangent changes on ties. Never truncate a
+            # linear span on the boundary or trade away the entire gain.
+            if (3-len(removed & lead)>=max(1,gain) and not {start-1,start+5} & removed
+                    and curvature(start)<=.5 and curvature(start+4)<=.8):
+                candidate = [start,start+2,start+4]
+                region = lead
+            elif not gain:
+                continue
         removed -= region
         extra.extend(candidate)
     if extra:
@@ -577,7 +603,13 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                   for t in s['tracks'].values() for ch,values in t['values'].items()]
         for layer in coupled:
             curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
-        body = _simplify(frames,curves,limits,fixed,max_gap)
+        # A maximum gap should only split long shared IK spans. Splitting
+        # first can shift even short boundaries and decouple a pole and tip.
+        if bezier_fk and max_gap is not None:
+            fixed_body = set(_simplify(frames,curves,limits,fixed,None)['keep'])
+        else:
+            fixed_body = fixed
+        body = _simplify(frames,curves,limits,fixed_body,max_gap)
         plans.update((str(layer),dict(body,space='global')) for layer in coupled)
         tracks = {**joints,**before['points']['tracks']}
         shared_objects = set().union(*(objects[i] for i in coupled))
@@ -618,6 +650,13 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                     descendants = dependents(subtree)
                 if descendants:
                     continue
+                if bezier_fk:
+                    # The wrist can meet its own budget while a fingertip
+                    # misses after a local FK fit. Reserve room for both.
+                    tips = [('position',tracks[k]['values']['position'][frames[0]:frames[-1]+1])
+                            for k in sorted(subtree-members)]
+                    def guard(a,b,reach=guard,tips=tips):
+                        return reach(a,b) and _span_fits(tips,dict(position=.85*limits['position']),a,b)
             branch = branch_curves(layer,members)
             budget = {k:v*.92 for k,v in limits.items()}
             if guard and not independent:
@@ -660,7 +699,8 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
             extra = _smooth_fk(frames,curves,limits,plan,fixed,inherited,max_gap)
             if extra:
                 cubic = set(extra)
-                plan['bezier_starts'] = [f-1 for f in extra]
+                starts = {f-1 for f in cubic if f-1 not in cubic}
+                plan['bezier_starts'] = sorted(starts)
                 plan['keep'] = [f for f in plan['keep'] if f not in cubic]
                 plan['remove'] = sorted(plan['remove']+extra)
                 # The host owns the Bezier tangents. No linear prediction

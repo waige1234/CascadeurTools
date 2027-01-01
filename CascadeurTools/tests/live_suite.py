@@ -11,6 +11,17 @@ def _idle():
         raise RuntimeError('Require assertions enabled, no dialog, playback, pending job or physics preview')
 
 
+def _blank_host():
+    _idle()
+    if h._state is not None:
+        raise RuntimeError('An existing fixture is still in use')
+    tabs = Scene.list_scenes()
+    if len(tabs)!=1 or tabs[0]['path'] or Scene.current()['object_count']:
+        raise RuntimeError('Run regression only in a dedicated host with one empty unnamed tab')
+    Scene._memory_idle()
+    return tabs
+
+
 def _job_start():
     j = Jobs.submit('Scene.run_action',[
         dict(op='Timeline.info',path=['frame'],equals=1),
@@ -134,6 +145,84 @@ def _request_verify():
     return h.record('request_verify', result)
 
 
+def _history_mark():
+    from .. import Pose, Keyframe
+    _idle()
+    key = 'hand_MainPoint_l'
+    initial = Pose.get_transform(key,frame=0)['position']
+    marker = dict(reference=key,target=[initial[0]+.5,*initial[1:]],frame=0)
+    s = h._state
+    s.update(marker=marker,initial=initial,layout=Keyframe.list_keys(details=True),loads=0)
+    log = Jobs._log()
+    if log.is_file():
+        s['history_log'] = log.stat().st_size
+    assert Pose.place_point(**marker,apply=True)['matched']
+    return h.record('history_mark',Scene.memory_guard())
+
+
+def _history_open():
+    from .. import Pose
+    import shutil
+    s = h._state
+    Scene._memory_idle()
+    assert Pose.check_position(**s['marker'])['matched']
+    manager = _core.app().get_scene_manager()
+    tabs = list(manager.scenes())
+    assert len(tabs)==len(s['tabs'])+1 and all(t in tabs for t in s['tabs']+[s['test']])
+    assert 'load_tab' not in s
+    path = s['folder']/'repeat.casc'
+    if not s['loads']:
+        assert not path.exists()
+        shutil.copy2(s['folder']/'fixture.casc',path)
+    assert path.resolve().parent==s['folder'].resolve()
+    Scene.new()
+    tab = manager.current_scene()
+    assert tab not in tabs and not tab.get_path_name() and not Scene.current()['object_count']
+    s['load_tab'] = tab
+    report = Scene.open_file(path)
+    assert manager.current_scene()==tab and Timeline.info()['frame_count']==124
+    return h.record('history_open',report['memory'])
+
+
+def _history_close():
+    from .. import Pose
+    s = h._state
+    Scene._memory_idle()
+    tab = s['load_tab']
+    if (tab!=_core.app().current_scene() or tab in s['tabs'] or tab==s['test'] or
+            h.Path(tab.get_path_name()).resolve()!=(s['folder']/'repeat.casc').resolve()):
+        raise RuntimeError('Unexpected repeated-load tab')
+    if Scene.close(tab,discard=True)['status']!='closed':
+        raise RuntimeError('Repeated-load tab did not close')
+    s.pop('load_tab')
+    Scene.activate(s['test'])
+    h.guard()
+    assert Pose.check_position(**s['marker'])['matched']
+    s['loads']+=1
+    return h.record('history_close',Scene.memory_guard())
+
+
+def _history_check():
+    from .. import Pose, Keyframe
+    s = h._state
+    Scene._memory_idle()
+    assert s['loads']==6 and Pose.check_position(**s['marker'])['matched']
+    # Lower the guard's trigger in this test only. Never change host preferences.
+    report = Scene.memory_guard(limit_mib=2200,reserve_mib=1050,apply=True)
+    Scene.undo()
+    undo = Pose.check_position(**dict(s['marker'],target=s['initial']))
+    assert undo['matched']
+    Scene.redo()
+    redo = Pose.check_position(**s['marker'])
+    assert redo['matched'] and Jobs._same_keys(s['layout'],Keyframe.list_keys(details=True))
+    if 'history_log' in s:
+        with Jobs._log().open('rb') as stream:
+            stream.seek(s['history_log'])
+            assert b'History will be cleared in every scene!' not in stream.read()
+    return h.record('history_check',dict(loads=s['loads'],undo=undo['distance'],
+                    redo=redo['distance'],memory=report))
+
+
 def _place_hand():
     from .. import Pose, Keyframe
     _idle()
@@ -220,6 +309,8 @@ def _reduce(mode,bezier_fk=False):
         assert result['removed_sections']>=180
         if bezier_fk:
             assert result['bezier_sections']>0 and result['interpolation']=='MIXED'
+            assert result['removed_sections']>=196
+            assert result['observed']['joints']['metrics']['rotation']['max']<.09
             assert sum(f<=84 for p in plan['layer_plans'].values() for f in p['remove'])>=45
     h._state['reduced_layout']=Keyframe.list_keys(details=True)
     return result['removed_sections']
@@ -262,6 +353,8 @@ def _fidelity_verify():
              vertices_max=peak,scalar_max=error,scalar_channels=len(scalars)))
     assert error<=s['plan']['limits']['scalar']
     assert peak<=(.001 if s['plan']['mode']=='preserve' else .1)
+    if s['plan'].get('bezier_sections'):
+        assert peak<.045 and result['observed']['joints']['metrics']['rotation']['max']<.09
     return h.compare('reopened_points')
 
 
@@ -301,6 +394,8 @@ def _stage(key):
         'dispatch':_job_start, 'poll':_poll, 'negative':_negative, 'timeout':_timeout,
         'request_checks':_requests, 'request_job':_request_job, 'request_verify':_request_verify,
         'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
+        'history_mark':_history_mark,'history_open':_history_open,'history_close':_history_close,
+        'history_check':_history_check,
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
         'bezier_fk':lambda:_reduce('editable',True),
         'fidelity_save':_fidelity_save,'fidelity_open':h.reopen_saved,'fidelity_verify':_fidelity_verify,
@@ -332,10 +427,9 @@ def _stage(key):
 def step(token,stage,kind=None,clip=None):
     """Only execute named phases in a test tab owned by this run."""
     if stage=='preflight':
-        _idle()
-        if h._state is not None:
-            raise RuntimeError('An existing fixture is still in use')
-        return Scene.list_scenes()
+        tabs = _blank_host()
+        Scene._before_load()
+        return tabs
     if stage=='begin':
         step(token,'preflight')
         if clip is not None:
@@ -359,6 +453,10 @@ def step(token,stage,kind=None,clip=None):
         _idle()
         h.import_guard()
         Scene.activate(h._state['test'])
+    if stage=='park' and 'load_tab' in h._state:
+        _history_close()
+    if stage=='history_close':
+        return _stage(stage)
     if stage in ('quick_bind_run','quick_bind_check','quick_bind_save'):
         h.import_guard()
     else:

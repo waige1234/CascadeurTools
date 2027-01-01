@@ -7,6 +7,25 @@ from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
 
 
 class BindPoseTests(unittest.TestCase):
+    def test_collapsed_elbow_recovers_excess_span_only_on_rigid_clips(self):
+        normal = np.array([[0.,0.,0.],[25,0,0],[50,0,0]])
+        source = normal.copy()
+        source[1,1] = .014
+        straight = normal.copy()
+        straight[2,0] += .00006
+        samples = [normal]*4+[straight]
+        length = Rigging._rigid_length(samples)
+        self.assertEqual(length,50)
+        self.assertIsNone(Rigging._reach_offset(source,straight))
+        axis,delta,bound = Rigging._reach_offset(source,straight,rest_length=length)
+        np.testing.assert_allclose(axis,[1,0,0])
+        self.assertAlmostEqual(delta,-.00006-.014**2/25,places=9)
+        self.assertLess(abs(delta),bound)
+        self.assertIsNone(Rigging._rigid_length(samples[:4]))
+        self.assertIsNone(Rigging._rigid_length(samples+[normal*1.01]))
+        for rest in (49.9995,50.1,np.nan):
+            self.assertIsNone(Rigging._reach_offset(source,straight,rest_length=rest))
+
     def test_wrist_offset_uses_full_axis_and_recovers_elbow_height(self):
         axis = np.array([2.,1.,-2.])/3
         normal = np.array([1.,-2.,0.])/np.sqrt(5)
@@ -83,6 +102,17 @@ class BindPoseTests(unittest.TestCase):
         plan = Rigging._leg_offset(rest,motion)
         self.assertEqual(plan['samples'],2)
         self.assertAlmostEqual(plan['length_delta'],.00025)
+
+    def test_long_extension_respects_smallest_non_worsening_interval(self):
+        rest = np.array([[0.,0,0],[0.,-50,0],[0.,-100,0]])
+        motion = np.stack([rest]*16)
+        for sign in (-1,1):
+            errors = np.linspace(.000035,.00027,16)*sign
+            motion[:,2,1] = -100-errors
+            plan = Rigging._leg_offset(rest,motion)
+            self.assertEqual(plan['samples'],16)
+            self.assertAlmostEqual(plan['length_delta'],sign*.00007,places=10)
+            self.assertTrue(np.all(abs(errors-plan['length_delta'])<=abs(errors)+1e-12))
 
     def test_only_the_reference_foot_subtree_moves(self):
         parents,ref,tracks = {},{},{}

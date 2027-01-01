@@ -298,11 +298,11 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、464 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、465 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
-| [Scene](CascadeurTools/QUICK_REFERENCE.md#scene) | 38 | 多场景、活动页、选择、相机、网格、视口、另存与工作状态恢复 | `info`、`objects`、`save_workspace`、`restore_workspace` |
+| [Scene](CascadeurTools/QUICK_REFERENCE.md#scene) | 39 | 多场景、加载前内存检查、选择、相机、网格、视口、另存与工作状态恢复 | `info`、`memory_guard`、`objects`、`save_workspace`、`restore_workspace` |
 | [Skeleton](CascadeurTools/QUICK_REFERENCE.md#skeleton) | 12 | 关节层级、父子关系、骨骼编号、名称和 UUID 解析 | `joints`、`hierarchy`、`resolve`、`reparent` |
 | [Rigging](CascadeurTools/QUICK_REFERENCE.md#rigging) | 19 | Quick Rig 模板匹配、蒙皮参考姿势、铰链方向、道具分轨、动画验收、绑定重建 | `bind_plan`、`auto_rig`、`rebuild_rig` |
 | [Controller](CascadeurTools/QUICK_REFERENCE.md#controller) | 20 | 控制器查询、轴锁、可见性、可选性、分组、运动学和点约束 | `configure`、`locks`、`kinematics`、`point_constraint` |
@@ -375,8 +375,9 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | 重定向 | Backflip → UE5 Quinn，同样 46 帧 × 39 对骨骼 | 根位置最大差 0.08855，旋转 RMS 0.896°，肢段方向 RMS 0.958° |
 | 格式往返 | GLB 逐帧核对关节。FBX 的三种导入模式各核对第 32 帧的 58 个关节 | GLB 最大位置误差 0.000330，FBX 抽样最大误差 0.000156 |
 | [手部位置写回](CascadeurTools/README.md#人物精确控制) | 后空翻人物，左手主点沿世界 X 移动 0.5 | 单次写入偏差约 0.00600144，单事务内 6 次更新后约 0.00000143，独立读回两次达标 |
-| [带动画的 Quick Rig](CascadeurTools/Quality.md#带动画的-quick-rig) | 后空翻 GLB 副本，124 帧、45 个槽位、58 个关节、3 块蒙皮、2 个道具 | `use_bind_pose=True` 增加逐帧微调后，右前臂世界位置最大偏差从 0.03479 降到 0.00587，旋转从 0.08153° 降到 0.01358°。重开后蒙皮顶点最大位移约 0.01424 |
-| [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 保留采样模式保留 532 键。可编辑线性模式删 182 键，开启 `bezier_fk=True` 后删 193 键。两者重开后关节最大旋转偏差分别为 0.08198°、0.09557° |
+| [带动画的 Quick Rig](CascadeurTools/Quality.md#带动画的-quick-rig) | 后空翻 GLB 副本，124 帧、45 个槽位、58 个关节、3 块蒙皮、2 个道具 | `use_bind_pose=True` 保存重开后，左前臂位置和旋转最大偏差为 0.00451、0.01028°，右前臂为 0.00587、0.01358°。蒙皮顶点最大位移约 0.00603 |
+| [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 保留采样模式保留 532 键。可编辑线性模式删 182 键，开启 `bezier_fk=True` 后删 198 键。两者关节最大旋转偏差分别约 0.08198°、0.07882° |
+| [连续加载与撤销](CascadeurTools/Quality.md#连续加载与撤销) | Windows 临时人物上保留一次手部编辑，连续加载并关闭另一个副本 12 次，两次调低工具阈值触发回收 | 撤销和重做读回通过，未见清空历史的日志。宿主的内存上限、私有提交量和已丢失的历史仍由宿主管理 |
 
 ### 可见编辑器与 PIE 彩色同步
 

@@ -5,6 +5,7 @@ Sources: rig_mode/on.py and off.py, prototypes/rigs/rig_tool.py,
 rigging/rig.py, csc.tools.RiggingWindow. No automatic skeleton-name guesses.
 """
 import json
+import math
 from pathlib import Path
 from . import _core, Skeleton
 
@@ -208,9 +209,15 @@ def _leg_offset(rest,motion):
     # Minimax length for multiple near-straight samples. A conflicting set
     # must not trade one extended pose for a worse one elsewhere.
     deltas = sums[frames]-total
-    delta = float((deltas.min()+deltas.max())*.5)
-    if (abs(delta)>tolerance or abs(delta)<total*1.e-7
-            or np.any(np.abs(deltas-delta)>np.abs(deltas))):
+    if deltas.min()<=0<=deltas.max():
+        return None
+    # Intersect the minimax shift with every sample's non-worsening
+    # interval. A single small same-sign residual need not cancel the
+    # entire calibration on a long extension.
+    magnitude = np.abs(deltas)
+    delta = math.copysign(min(float(magnitude.min()+magnitude.max())*.5,
+                              float(magnitude.min())*2),float(deltas[0]))
+    if not math.isfinite(delta) or abs(delta)>tolerance or abs(delta)<total*1.e-7:
         return None
     return dict(frame=int(frames[np.argmax(span[frames]/sums[frames])]),
                 samples=len(frames),length_delta=delta)
@@ -236,7 +243,7 @@ def _calibrate_legs(reference,slots,parents,tracks):
     return changes
 
 
-def _reach_offset(source, current, knee=False):
+def _reach_offset(source, current, knee=False, rest_length=None):
     """Estimate the axial shift needed to recover a near-extended hinge."""
     import numpy as np
     a,b,c = np.asarray(source,float)
@@ -265,10 +272,37 @@ def _reach_offset(source, current, knee=False):
     if knee:
         if norm(y-b)<.005 or (delta<0 and abs(delta)<length*1.e-7):
             return None
-    elif (abs(height-actual)<.0045 or (delta<0 and abs(delta)<length*5.e-7)
-          or abs(height-actual)<.8*norm(y-b)):
+    elif abs(height-actual)<.0045 or abs(height-actual)<.8*norm(y-b):
         return None
+    elif delta<0 and abs(delta)<length*5.e-7:
+        # Beyond full extension the elbow stops responding until the wrist
+        # crosses the reach limit. Estimate the excess from other frames.
+        if (actual>length*1.e-5 or rest_length is None or not np.isfinite(rest_length)
+                or not 0 < length-rest_length < limit):
+            return None
+        delta -= length-rest_length
+        if not np.isfinite(delta) or abs(delta)>limit:
+            return None
+    elif delta>0 and (c-z)@axis>0:
+        # When a rounded wrist already lags the reference, approach the
+        # analytic solution from below by one projected coordinate step.
+        quantum = np.abs(axis) @ np.abs(np.spacing(z.astype(np.float32)))
+        if norm(c-z)>=quantum>0 and delta>2*quantum:
+            delta -= quantum
     return axis,float(delta),float(limit)
+
+
+def _rigid_length(samples):
+    """Estimate reach from a rigid majority. Decline stretching or short clips."""
+    import numpy as np
+    if len(samples)<5:
+        return None
+    lengths = np.linalg.norm(np.diff(np.asarray(samples,float),axis=1),axis=2)
+    median = np.median(lengths,axis=0)
+    if (not np.isfinite(lengths).all() or min(median)<=1.e-5 or
+            np.any(abs(lengths-median)>np.minimum(.0005,median*1.e-5))):
+        return None
+    return float(np.median(lengths.sum(axis=1)))
 
 
 def _tip_drivers(ds,tip):
@@ -302,10 +336,11 @@ def _refine_reach(baseline,chains,knee=False):
         drivers = _tip_drivers(ds,keys[2])
         if not drivers:
             continue
+        rest = None if knee else _rigid_length([positions(current,f) for f in baseline['frames']])
         for f in baseline['frames']:
             goal = positions(baseline['tracks'],f)
             actual = positions(current,f)
-            reach = _reach_offset(goal,actual,knee)
+            reach = _reach_offset(goal,actual,knee,rest)
             if reach is None:
                 continue
             pose = IK._Pose(f)
@@ -316,7 +351,10 @@ def _refine_reach(baseline,chains,knee=False):
                 continue
             if np.linalg.norm(pose.initial[tri[0]]-actual[2])>.001:
                 continue
-            prepared.append((side,keys,f,pose,tri,reach))
+            axis,shift,limit = reach
+            collapsed = not knee and shift<0 and np.linalg.norm(
+                np.cross(np.subtract(actual[1],actual[0]),axis))<limit*2
+            prepared.append((side,keys,f,pose,tri,reach,collapsed))
     if not prepared:
         return []
     IK._ready(ds)
@@ -324,7 +362,7 @@ def _refine_reach(baseline,chains,knee=False):
     Actions._ik_unique_frames(ds.behaviour_viewer(),[])
     def correct(model,update,su):
         rows = []
-        for side,keys,f,pose,tri,(axis,shift,limit) in prepared:
+        for side,keys,f,pose,tri,(axis,shift,limit),collapsed in prepared:
             def apply(offset):
                 writes = [(pose.data[k],Pose._vector(pose.initial[k]+axis*offset)) for k in tri]
                 Pose._apply_transforms(ds,model,su,f,writes)
@@ -339,8 +377,15 @@ def _refine_reach(baseline,chains,knee=False):
             last = None
             # Evaluate a bounded neighborhood around the analytic estimate.
             # Require simultaneous position and rotation improvement.
-            for step in (0,1,-1,2,-2,3,-3,4,-4):
-                trial = shift + step * limit * .04
+            steps = (0,1,-1,2,-2,3,-3,4,-4)
+            step_size = limit * .04
+            goal_error = .001 if knee else .002
+            if collapsed:
+                steps = [0]+[n*i for i in range(1,13) for n in (-1,1)]
+                step_size = limit * .008
+                goal_error = .004
+            for step in steps:
+                trial = shift + step * step_size
                 if abs(trial)>limit:
                     continue
                 apply(trial)
@@ -349,7 +394,7 @@ def _refine_reach(baseline,chains,knee=False):
                 if (errors[0]<best[0] and errors[1]<best[1] and
                         errors[2]<limit and errors[3]<.002):
                     best,chosen = errors,trial
-                    if best[0]<(.001 if knee else .002):
+                    if best[0]<goal_error:
                         break
             if chosen!=last:
                 apply(chosen)

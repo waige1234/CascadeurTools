@@ -20,6 +20,7 @@
 - `Scene.frame_points(points, viewport=None, scene=None)` — Fit viewport camera to a nonempty list of world-space XYZ points.
 - `Scene.info(scene=None)` — Return the compact scene overview (alias of current).
 - `Scene.list_scenes()` — List open scene tabs with zero-based indices for activate/close.
+- `Scene.memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False)` — Check resident headroom before loading. On Windows, opt in to idle GC and working-set trim.
 - `Scene.mesh_points(reference, frame=None, offset=0, limit=0, scene=None)` — Evaluate skinned mesh positions, bounds and optional vertex page at one frame.
 - `Scene.new(activate=True)` — Create a new scene tab, optionally making it active.
 - `Scene.objects(type_name=None, name=None, selected=False, limit=100, offset=0, scene=None)` — List objects; name is a case-sensitive glob, type_name is an exact type.
