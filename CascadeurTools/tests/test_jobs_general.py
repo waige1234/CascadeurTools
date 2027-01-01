@@ -100,6 +100,7 @@ class TestStartValidation(unittest.TestCase):
                   dict(kind='rig'), dict(kind='rig', path='missing.qrigcasc', create_autoposing=None),
                   dict(kind='rig', overrides={'arm_l':'upperarm_l'}, allow_hinge_warnings=True),
                   dict(kind='rig', use_bind_pose=True),
+                  dict(kind='rig', use_bind_pose=True, free_knees='both'),
                   dict(kind='rig', content=template, overrides={}, create_autoposing=False)]
         with patch.object(j, 'active') as active, patch.object(j._host, 'dialog') as dialog, \
                 patch.object(j._core, 'domain_scene') as scene, patch.object(j.Path, 'read_text') as read:
@@ -120,6 +121,7 @@ class TestStartValidation(unittest.TestCase):
                     dict(kind='unbaking', mode='all'), dict(kind='unbaking', require_pro=True),
                     dict(kind='rig', mode='all'), dict(kind='rig', allow_hinge_warnings=1),
                     dict(kind='rig', use_bind_pose=1), dict(kind='rig', use_bind_pose=None),
+                    dict(kind='rig',free_knees='left'), dict(kind='rig',use_bind_pose=True,free_knees=True),
                     dict(kind='rig', create_autoposing='False'), dict(kind='rig', unexpected=True),
                     dict(kind='rig', path='a', content={}), dict(kind='rig', path=''),
                     dict(kind='rig', path='a', overrides={'arm_l':'left'}),

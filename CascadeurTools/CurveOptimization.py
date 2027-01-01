@@ -558,12 +558,15 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
         if {min(region)-1,max(region)+1} & removed:
             gain = 0
         if gain<=3:
-            # A long linear tail can obscure a short curved lead-in. Pick
-            # a low-curvature entry and stop before reaching the linear span.
+            # A long linear tail can obscure a short curved lead-in.
             def curvature(f):
                 i = f-frames[0]
-                return max((D._distance(ch,_blend(ch,v[i-1],v[i+1],.5),v[i])/limits[ch]
-                            for ch,v in curves if limits[ch]),default=0.)
+                peak = 0.
+                for ch,v in curves:
+                    error = D._distance(ch,_blend(ch,v[i-1],v[i+1],.5),v[i])
+                    if error:
+                        peak = max(peak,error/limits[ch] if limits[ch] else math.inf)
+                return peak
             start = min(group[3:6],key=curvature)
             lead = set(range(start-1,start+6))
             # Prefer fewer tangent changes on ties. Never truncate a
@@ -572,6 +575,37 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
                     and curvature(start)<=.5 and curvature(start+4)<=.8):
                 candidate = [start,start+2,start+4]
                 region = lead
+                # A smooth easing tail can be split at inherited keys. Keep
+                # these as knots, never remove one or cross a fixed key.
+                if (max_gap is None or max_gap>=6) and len(group)>=18:
+                    knots = [start-1,start+1]
+                    stop = min(frames[-1]-2,group[-1]+1)
+                    # Continue through a single upstream key only if the
+                    # following samples also settle into a low-curvature run.
+                    anchor = group[-1]+3
+                    if anchor in inherited and anchor not in fixed:
+                        stop = min(frames[-1]-2,anchor+6)
+                        if any(f in blocked for f in range(anchor+1,stop+2)):
+                            stop = group[-1]+1
+                    while knots[-1]<stop:
+                        a = knots[-1]
+                        gap = min(3 if len(knots)==2 else 5 if len(knots)==3 else 6,stop-a)
+                        b = next((f for f in range(a+1,a+gap+1) if f in blocked),a+gap)
+                        if b-a<2 or b in fixed:
+                            break
+                        bound = 1.2 if b-a<=3 else .65 if b-a<=5 else .2
+                        if any(curvature(f)>bound for f in range(a+1,b)):
+                            break
+                        knots.append(b)
+                    end = knots[-1]
+                    extended = set(range(knots[0],end+1))
+                    interior = extended-set(knots)
+                    if (end>=start+10 and not interior & blocked
+                            and _span_fits(curves,limits,end-frames[0],
+                                next(f for f in frames if f>end and f not in removed)-frames[0])
+                            and len(interior)-len(removed & extended)>3-len(removed & lead)):
+                        candidate = sorted(interior)
+                        region = extended
             elif not gain:
                 continue
         removed -= region

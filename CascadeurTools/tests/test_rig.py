@@ -185,6 +185,15 @@ class BindPoseTests(unittest.TestCase):
                 Rigging._prepare_bind('{}',[],[])
             plan.assert_not_called()
 
+    def test_knee_options_require_bind_before_host_access(self):
+        self.assertEqual([Rigging._knee_sides(k) for k in ('hinge','left','right','both')],
+                         ['','l','r','lr'])
+        with patch.object(Rigging,'status') as status:
+            for value in ('left','right','both',True,None,'knee_l'):
+                with self.assertRaises(ValueError):
+                    Rigging.auto_rig(free_knees=value)
+            status.assert_not_called()
+
     def test_bad_bind_fails_before_entering_rig_mode(self):
         with patch.object(Rigging,'status',return_value=dict(rig_mode=False,rigs=[],joint_count=1)), \
                 patch('CascadeurTools._host.dialog',return_value=None), \

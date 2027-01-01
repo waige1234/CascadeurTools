@@ -15,14 +15,14 @@ class CoreTests(unittest.TestCase):
         high = dict(resident_mib=4464,private_mib=9000)
         with patch.object(sys,'platform','win32'), patch.object(_core,'app'), \
                 patch.object(Scene,'_memory_idle') as idle, patch('gc.collect') as gc, \
-                patch.object(InteractiveIK,'_prepare_ui'), \
+                patch.object(InteractiveIK,'_prepare_ui'), patch.object(Scene,'_compact_heaps'), \
                 patch.object(Scene,'_process_memory',side_effect=[low,high,high,high,low]) as read:
             self.assertTrue(Scene.memory_guard(apply=True)['ready'])
             self.assertFalse(Scene.memory_guard()['ready'])
             idle.assert_not_called()
             gc.assert_not_called()
             result = Scene.memory_guard(apply=True)
-            self.assertEqual(result['actions'],['python_gc','qml_gc','trim'])
+            self.assertEqual(result['actions'],['python_gc','qml_gc','compact_heaps','trim'])
             self.assertEqual(result['after'],low)
             self.assertTrue(result['ready'])
             read.assert_called_with(trim=True)
@@ -34,7 +34,7 @@ class CoreTests(unittest.TestCase):
         high = dict(resident_mib=5000,private_mib=7000)
         with patch.object(sys,'platform','win32'), patch.object(_core,'app') as app, \
                 patch.object(Scene,'_process_memory',return_value=high), \
-                patch.object(InteractiveIK,'_prepare_ui'), patch('gc.collect') as gc:
+                patch.object(InteractiveIK,'_prepare_ui'), patch.object(Scene,'_compact_heaps'), patch('gc.collect') as gc:
             with patch.object(Scene,'_pending_imports',[object()]):
                 with self.assertRaisesRegex(_core.CascadeurError,'idle'):
                     Scene._before_load()
@@ -44,11 +44,54 @@ class CoreTests(unittest.TestCase):
                     Scene.open_file('test.casc')
             app.return_value.get_data_source_manager.assert_not_called()
 
+    def test_private_budget_after_trim_and_deferred_compaction(self):
+        import sys
+        from CascadeurTools import Scene, InteractiveIK
+        high = dict(resident_mib=500,private_mib=10752)
+        low = dict(resident_mib=500,private_mib=6500)
+        with patch.object(sys,'platform','win32'), patch.object(_core,'app'), \
+                patch.object(Scene,'_closed_since_load',False), patch.object(Scene,'_memory_idle'), \
+                patch.object(InteractiveIK,'_prepare_ui'), patch('gc.collect'), \
+                patch.object(Scene,'_compact_heaps') as heaps, \
+                patch.object(Scene,'_process_memory',side_effect=[high,high,high,low,low,low,low]):
+            self.assertFalse(Scene.memory_guard(compact=True)['ready'])
+            heaps.assert_not_called()
+            with self.assertRaisesRegex(_core.CascadeurError,'headroom'):
+                Scene._before_load()
+            Scene._closed_since_load = True
+            self.assertEqual(Scene._before_load()['actions'],['python_gc','qml_gc','compact_heaps'])
+            self.assertFalse(Scene._before_load()['applied'])
+            self.assertEqual(heaps.call_count,2)
+
+    def test_menu_collection_requires_explicit_idle_opt_in(self):
+        import sys
+        from CascadeurTools import Scene, InteractiveIK
+        low = dict(resident_mib=500,private_mib=7600)
+        with patch.object(sys,'platform','win32'), patch.object(_core,'app'), \
+                patch.object(Scene,'_process_memory',return_value=low), \
+                patch.object(Scene,'_memory_idle') as idle, patch('gc.collect'), \
+                patch.object(InteractiveIK,'_prepare_ui'), patch.object(Scene,'_compact_heaps') as compact, \
+                patch.object(Scene,'_retired_menus',side_effect=[dict(detached=0),dict(detached=7)]) as menus:
+            Scene.memory_guard(apply=True)
+            menus.assert_not_called()
+            self.assertFalse(Scene.memory_guard(menus=True)['applied'])
+            menus.assert_called_once_with(False)
+            compact.assert_not_called()
+            report = Scene.memory_guard(menus=True,apply=True)
+            self.assertEqual(report['menus']['detached'],7)
+            self.assertEqual(report['actions'][0],'detach_menus')
+            menus.assert_called_with(True)
+            idle.side_effect = _core.CascadeurError('busy')
+            with self.assertRaisesRegex(_core.CascadeurError,'busy'):
+                Scene.memory_guard(menus=True,apply=True)
+            self.assertEqual(menus.call_count,2)
+
     def test_memory_guard_validation_and_unsupported_platform(self):
         import sys
         from CascadeurTools import Scene
         for args in (dict(apply=1),dict(limit_mib=1),dict(reserve_mib=True),
-                     dict(limit_mib=2.5),dict(reserve_mib=0)):
+                     dict(limit_mib=2.5),dict(reserve_mib=0),dict(private_limit_mib=1536),
+                     dict(compact=1),dict(menus=1)):
             with self.assertRaises(ValueError):
                 Scene.memory_guard(**args)
         with patch.object(sys,'platform','linux'),patch.object(Scene,'_process_memory') as read:

@@ -20,11 +20,11 @@
 - `Scene.frame_points(points, viewport=None, scene=None)` — Fit viewport camera to a nonempty list of world-space XYZ points.
 - `Scene.info(scene=None)` — Return the compact scene overview (alias of current).
 - `Scene.list_scenes()` — List open scene tabs with zero-based indices for activate/close.
-- `Scene.memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False)` — Check resident headroom before loading. On Windows, opt in to idle GC and working-set trim.
+- `Scene.memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False, private_limit_mib=12288, compact=False, menus=False)` — Check resident and private budgets. Opt in to idle collection and process heap compaction.
 - `Scene.mesh_points(reference, frame=None, offset=0, limit=0, scene=None)` — Evaluate skinned mesh positions, bounds and optional vertex page at one frame.
 - `Scene.new(activate=True)` — Create a new scene tab, optionally making it active.
 - `Scene.objects(type_name=None, name=None, selected=False, limit=100, offset=0, scene=None)` — List objects; name is a case-sensitive glob, type_name is an exact type.
-- `Scene.open_file(path)` — Load a .casc file through DataSourceManager, including auxiliary data.
+- `Scene.open_file(path, *, private_limit_mib=12288)` — Load a .casc file through DataSourceManager, including auxiliary data.
 - `Scene.paste(scene=None)` — Paste Cascadeur's scene clipboard into this scene.
 - `Scene.redo()` — Dispatch Redo in the active scene.
 - `Scene.rename(reference, name, scene=None)` — Rename an object in one undoable edit.
@@ -64,7 +64,7 @@
 ## Rigging
 
 - `Rigging.add_elements(joint_pairs, options=None, allow_warnings=False, scene=None)` — Build prototype elements from explicit [[start_joint,end_joint_or_null]].
-- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None, use_bind_pose=False)` — Build a rig, optionally using a skinned biped's rest pose and checking its motion.
+- `Rigging.auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False, create_autoposing=None, use_bind_pose=False, *, free_knees='hinge')` — Build a rig, optionally using a skinned biped's rest pose and checking its motion.
 - `Rigging.bind_plan(path=None, content=None, overrides=None)` — Preview biped skin, hinge directions and static props for use_bind_pose=True.
 - `Rigging.build_from_json(path=None, data=None, allow_warnings=False, scene=None)` — Build a final rig using the installed RigBuilder JSON schema.
 - `Rigging.configure(mirror_plane=None, create_autoposing=None, axis_after_qrt=None, scene=None)` — Set documented Quick Rig options; plane/axis use native integer enums.

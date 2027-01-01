@@ -182,12 +182,18 @@ class Curves(unittest.TestCase):
     def test_bezier_lead_in_keeps_linear_tail_and_fixed_frames(self):
         frames = list(range(30,64))
         curves = [('position',[[i*i/128,0,0] for i in range(len(frames))])]
-        # A longer cubic fit removes fifteen keys but reinstates thirteen.
-        # The shorter fit removes three with no reinstatement.
+        # A capped fit keeps the efficiently reduced linear tail intact.
         plan = dict(remove=list(range(48,61)))
-        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),None)
+        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),4)
         self.assertEqual(added,[36,38,40])
         self.assertEqual(plan['remove'],list(range(48,61)))
+        # When longer spans fit, count reinstated linear keys against the gain.
+        added = C._smooth_fk(frames,curves,dict(position=.05),plan,{30,63},set(),6)
+        self.assertEqual(len(added)+len(plan['remove']),20)
+        self.assertTrue(set(added).isdisjoint(plan['remove']))
+        kept = sorted(set(frames)-set(added)-set(plan['remove']))
+        self.assertEqual((kept[0],kept[-1]),(30,63))
+        self.assertEqual(max(y-x for x,y in zip(kept,kept[1:])),6)
         # The nine remaining intervals in the tail already have stride two.
         # Equal net gains should leave their interpolation untouched.
         plan = dict(remove=list(range(44,61,2)))

@@ -26,6 +26,7 @@ class SceneContracts(unittest.TestCase):
         view, manager = Mock(), Mock()
         manager.scenes.return_value = []
         with patch.dict('sys.modules', {'events': events}), \
+                patch.object(Scene, '_closed_since_load', False), \
                 patch.object(Scene, '_pending_imports', []), \
                 patch.object(Scene, '_tab', return_value=view), \
                 patch.object(_core, 'app', return_value=NS(get_scene_manager=lambda: manager)):
@@ -36,6 +37,9 @@ class SceneContracts(unittest.TestCase):
             callbacks.pop()()
             self.assertEqual(Scene.close(discard=True)['status'], 'closed')
             manager.remove_application_scene.assert_called_once_with(view)
+            self.assertFalse(Scene._closed_since_load)
+            callbacks.pop()()
+            self.assertTrue(Scene._closed_since_load)
 
     def setUp(self):
         self.ids = [ObjectId("id-a"), ObjectId("id-b"), ObjectId("id-c")]

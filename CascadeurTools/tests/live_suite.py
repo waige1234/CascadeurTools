@@ -294,9 +294,10 @@ def _fidelity_base():
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
 
 
-def _reduce(mode,bezier_fk=False):
+def _reduce(mode,bezier_fk=False,max_gap=None):
     from .. import Unbaking, Keyframe
     params = dict(layer_ids=h._state['ids'], first=0, last=123, mode=mode,bezier_fk=bezier_fk)
+    params['max_gap'] = h._state['gap'] = max_gap
     plan = Unbaking.reduce(**params)
     assert plan['status']=='preview' and not plan['applied']
     h._state['plan']=plan
@@ -306,12 +307,13 @@ def _reduce(mode,bezier_fk=False):
     if mode=='editable':
         assert result['layer_plans']==plan['layer_plans']
         assert result['removed_sections']==plan['planned_sections']
-        assert result['removed_sections']>=180
+        assert result['removed_sections']>={2:150,4:185,6:192}.get(max_gap,180)
         if bezier_fk:
             assert result['bezier_sections']>0 and result['interpolation']=='MIXED'
-            assert result['removed_sections']>=196
-            assert result['observed']['joints']['metrics']['rotation']['max']<.09
-            assert sum(f<=84 for p in plan['layer_plans'].values() for f in p['remove'])>=45
+            if max_gap is None:
+                assert result['removed_sections']>=202
+                assert sum(f<=84 for p in plan['layer_plans'].values() for f in p['remove'])>=45
+            assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if max_gap else .076)
     h._state['reduced_layout']=Keyframe.list_keys(details=True)
     return result['removed_sections']
 
@@ -354,7 +356,8 @@ def _fidelity_verify():
     assert error<=s['plan']['limits']['scalar']
     assert peak<=(.001 if s['plan']['mode']=='preserve' else .1)
     if s['plan'].get('bezier_sections'):
-        assert peak<.045 and result['observed']['joints']['metrics']['rotation']['max']<.09
+        assert peak<(.055 if s['gap'] else .045)
+        assert result['observed']['joints']['metrics']['rotation']['max']<(.1 if s['gap'] else .076)
     return h.compare('reopened_points')
 
 
@@ -398,6 +401,7 @@ def _stage(key):
         'history_check':_history_check,
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
         'bezier_fk':lambda:_reduce('editable',True),
+        **{'bezier_'+str(n):lambda n=n:_reduce('editable',True,n) for n in (2,4,6)},
         'fidelity_save':_fidelity_save,'fidelity_open':h.reopen_saved,'fidelity_verify':_fidelity_verify,
         'controllers':precision.controls,'pose':precision.full_pose,'verify_pose':precision.verify,
         'animation_setup':animation.setup,'editing':animation.editing,'tweens':animation.tweens,
@@ -411,7 +415,7 @@ def _stage(key):
         'verify':h.verify_workspace,'reset':lambda:_workspace('reset'),
         'stack_save':lambda:_workspace('stack_save'),'stack_change':lambda:_workspace('stack_change'),
         'stack_check':lambda:_workspace('stack_check'),
-        'quick_bind_prepare':h.quick_bind_prepare,'quick_bind_run':h.quick_bind_run,
+        'quick_bind_prepare':h.quick_bind_prepare,'quick_twist':h.quick_twist,'quick_bind_run':h.quick_bind_run,
         'quick_bind_check':h.quick_bind_check,'quick_bind_save':h.quick_bind_save,
         'quick_bind_reopened':lambda:h.quick_bind_check(True),'rig':lambda:h.build()['matched']}
     operation=operations[key]
@@ -455,9 +459,17 @@ def step(token,stage,kind=None,clip=None):
         Scene.activate(h._state['test'])
     if stage=='park' and 'load_tab' in h._state:
         _history_close()
+    if stage=='park' and 'test' not in h._state:
+        _idle()
+        blank = h._state.get('blank')
+        if (blank is None or _core.app().current_scene()!=blank or blank in h._state['tabs']
+                or blank.get_path_name() or Scene.current(blank)['object_count']):
+            raise RuntimeError('Unexpected tab after interrupted reopen')
+        Scene.activate(h._state['original'])
+        return True
     if stage=='history_close':
         return _stage(stage)
-    if stage in ('quick_bind_run','quick_bind_check','quick_bind_save'):
+    if stage in ('quick_twist','quick_bind_run','quick_bind_check','quick_bind_save'):
         h.import_guard()
     else:
         h.guard()

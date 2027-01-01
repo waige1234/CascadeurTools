@@ -95,19 +95,94 @@ def _memory_idle():
         raise _core.CascadeurError('Wait for idle with no pending import, operation, IK or physics preview')
 
 
-def memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False):
-    """Check resident headroom before loading. On Windows, opt in to idle GC and working-set trim."""
+def _compact_heaps():
+    """Request release of unused LFH pages in this process (Windows 8.1+)."""
+    import ctypes as c
+    from ctypes import wintypes as w
+    fn = c.WinDLL('kernel32',use_last_error=True).HeapSetInformation
+    fn.argtypes = (w.HANDLE,c.c_int,c.c_void_p,c.c_size_t)
+    fn.restype = w.BOOL
+    # winnt.h HEAP_OPTIMIZE_RESOURCES_INFORMATION, Version=1, Flags=0.
+    info = (w.DWORD*2)(1,0)
+    if not fn(None,3,c.byref(info),c.sizeof(info)):  # HeapOptimizeResources
+        raise c.WinError(c.get_last_error())
+
+
+def _retired_menus(apply):
+    """Inspect known dynamic lists on the tested host without forcing deletion."""
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtCore import qVersion
+    from PySide6.QtQml import QQmlEngine
+    from shiboken6 import isValid, ownedByPython
+    from . import _host
+    if QGuiApplication.applicationVersion()!='2026.2.0.16863' or qVersion()!='6.5.3':
+        raise _core.CapabilityError('Unverified host or Qt build for menu collection')
+    def kind(obj):
+        return obj.metaObject().className().split('_QML')[0] if obj is not None else None
+    def child(obj,name):
+        found = [x for x in obj.children() if kind(x)==name]
+        if len(found)!=1:
+            raise _core.CapabilityError('Unexpected menu structure: '+name)
+        return found[0]
+    def entries(m):
+        return [_host._eval('menuAt(%d)'%i,m) for i in range(m.property('count'))]
+    bar = child(child(_host._window(),'QQuickFocusScope'),'MainMenuBar')
+    snapshots,retired,counts = [],[],{}
+    for key in ('MenuCommands','MenuScripts','MenuTimeline'):
+        m = child(bar,key)
+        view = child(m,'QQuickListView')
+        model = entries(m)
+        live = {x for x in model if x is not None}
+        if (not live or m.property('visible') or m.property('opened') or
+                any(kind(x)!='CustomMenu' or x.parent()!=view or x.property('visible')
+                    or kind(x.property('parent'))!='CustomMenuItem' for x in live)):
+            raise _core.CapabilityError('Expected closed dynamic menus with attached live items')
+        # Keep the intermediate PySide wrappers alive through the entire pass.
+        snapshots.append((m,view,model))
+        signatures = {(x.property('title'),x.property('count')) for x in live}
+        old = [x for x in view.children() if kind(x)=='CustomMenu' and x not in live
+               and x.parent()==view and x.property('parent')==view
+               and x.property('visible') is False and x.property('opened') is False
+               and (x.property('title'),x.property('count')) in signatures
+               and QQmlEngine.objectOwnership(x)==QQmlEngine.JavaScriptOwnership
+               and not ownedByPython(x)]
+        counts[key] = dict(active=len(live),retired=len(old))
+        retired.extend((view,x) for x in old[:256])
+    detached = 0
+    if apply:
+        # Drop only the obsolete QObject parent. Respect Qt and Python references.
+        for view,obj in retired:
+            if not isValid(obj) or not isValid(view) or obj.parent()!=view or ownedByPython(obj):
+                continue
+            obj.setParent(None)
+            detached += 1
+        if any(model!=entries(m) for m,view,model in snapshots):
+            raise RuntimeError('Menu changed during collection. Stop and inspect the host.')
+    return dict(counts=counts,detached=detached)
+
+
+def memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False,
+                 private_limit_mib=12288, compact=False, menus=False):
+    """Check resident and private budgets. Opt in to idle collection and process heap compaction."""
     import sys
-    if (type(apply)!=bool or type(limit_mib)!=int or type(reserve_mib)!=int
-            or not 0<reserve_mib<limit_mib):
-        raise ValueError('Require boolean apply and integer 0 < reserve_mib < limit_mib')
+    if (type(apply)!=bool or type(compact)!=bool or type(menus)!=bool or type(limit_mib)!=int or type(reserve_mib)!=int
+            or type(private_limit_mib)!=int or not 0<reserve_mib<min(limit_mib,private_limit_mib)):
+        raise ValueError('Require boolean flags and integer budgets exceeding the positive reserve')
     if sys.platform!='win32':
         return dict(status='unsupported',applied=False,ready=None)
     _core.app()
     before = after = _process_memory()
     threshold = limit_mib-reserve_mib
     actions = []
-    if apply and before['resident_mib']>=threshold:
+    private_threshold = private_limit_mib-reserve_mib
+    pressure = before['private_mib']>=private_threshold or before['resident_mib']>=threshold
+    menu_report = None
+    if menus:
+        _memory_idle()
+        menu_report = _retired_menus(apply)
+        if menu_report['detached']:
+            actions.append('detach_menus')
+    if apply and (pressure or compact or actions):
         import gc
         from . import InteractiveIK
         _memory_idle()
@@ -118,33 +193,48 @@ def memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False):
             actions.append('qml_gc')
         except (ImportError,_core.CapabilityError):
             pass
+        _memory_idle()
+        _compact_heaps()
+        actions.append('compact_heaps')
         after = _process_memory()
         if after['resident_mib']>=threshold:
             _memory_idle()
             after = _process_memory(trim=True)
             actions.append('trim')
-    ready = after['resident_mib']<threshold
+    ready = after['resident_mib']<threshold and after['private_mib']<private_threshold
     return dict(status='ready' if ready else 'pressure',ready=ready,applied=bool(actions),
                 limit_mib=limit_mib,reserve_mib=reserve_mib,actions=actions,
-                before=before,after=after)
+                private_limit_mib=private_limit_mib,menus=menu_report,
+                private_released_mib=before['private_mib']-after['private_mib'],before=before,after=after)
 
 
-def _before_load():
-    report = memory_guard(apply=True)
+_closed_since_load = False
+
+
+def _closed_idle():
+    global _closed_since_load
+    _closed_since_load = True
+
+
+def _before_load(*, private_limit_mib=12288):
+    global _closed_since_load
+    # Let the host release closed scene objects before collecting their pages.
+    report = memory_guard(apply=True,compact=_closed_since_load,private_limit_mib=private_limit_mib)
     if report['ready'] is False:
-        raise _core.CascadeurError('Insufficient resident memory headroom for another scene. '
+        raise _core.CascadeurError('Insufficient resident or private memory headroom for another scene. '
                                    'Save a copy and check Scene.memory_guard() before continuing.')
+    _closed_since_load = False
     return report
 
 
-def open_file(path):
+def open_file(path, *, private_limit_mib=12288):
     """Load a .casc file through DataSourceManager, including auxiliary data."""
     path = Path(path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(str(path))
     if path.suffix.lower() != ".casc":
         raise ValueError("Use FBX.import_scene or FBX.import_glb for exchange files")
-    memory = _before_load()
+    memory = _before_load(private_limit_mib=private_limit_mib)
     if _core.app().get_data_source_manager().load_scene(path.as_posix()) is False:
         raise RuntimeError("Cascadeur failed to load scene: " + str(path))
     _protect_import(_core.domain_scene())
@@ -252,6 +342,11 @@ def close(scene=None, discard=False):
     else:
         app.get_data_source_manager().close_scene(view)
     result["status"] = "closed" if view not in app.get_scene_manager().scenes() else "pending"
+    if result["status"] == "closed":
+        # During a tab switch both old and new tool panels can still exist.
+        # Never run proactive GC on this stack (including immediate reopen).
+        from events import scene_idle_manager
+        scene_idle_manager.execute_when_idle(_closed_idle)
     return result
 
 

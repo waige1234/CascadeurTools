@@ -51,7 +51,7 @@ def begin(kind='rig'):
 
 
 def guard():
-    if (_state is None or _core.app().current_scene() != _state['test']
+    if (_state is None or _state.get('test') is None or _core.app().current_scene() != _state['test']
             or _state['test'] in _state['tabs']
             or Path(_state['test'].get_path_name()).resolve() not in _owned_paths()):
         raise RuntimeError('Test-owned scene is not active')
@@ -509,6 +509,28 @@ def quick_bind_prepare():
     return result
 
 
+def quick_twist():
+    """Introduce small non-hinge turns on both legs of the test import."""
+    from .. import Pose
+    from ..SkinRelay import _multiply
+    import_guard()
+    if _state.get('quick_bind_started') or _state.get('twist'):
+        raise RuntimeError('Expected a fresh GLB fixture')
+    tracks = _state['quick_bind']['joints']['local']['tracks']
+    _state['twist'] = True
+    for f in range(45,61):
+        t = (f-52.5)/7.5
+        specs = []
+        for side,sign in (('l',1),('r',-1)):
+            for bone,angle in (('thigh',t*.05),('calf',math.sin(2*t)*.002)):
+                key = bone+'_'+side
+                q = tracks[key]['values']['rotation'][51]
+                turn = [math.cos(angle),0,sign*math.sin(angle),0]
+                specs.append(dict(object=key,space='local',rotation=_multiply(q,turn)))
+        Pose.set_transforms(specs,frame=f)
+    _state['quick_bind'] = _quick_samples()
+
+
 def quick_bind_run():
     """Build the imported fixture without accepting hinge warnings."""
     import_guard()
@@ -517,11 +539,16 @@ def quick_bind_run():
     path = _core.install_root()/'resources/autorig_templates/standard.qrigcasc'
     plan = record('quick_bind_plan',Rigging.bind_plan(path=path))
     assert len(plan['props'])==2 and len(plan['meshes'])==3
-    assert plan['leg_calibration']['calf_l']['frame']==51
+    twist = _state.get('twist',False)
+    if not twist:
+        assert plan['leg_calibration']['calf_l']['frame']==51
     assert all(plan['hinges_bind'][leg]['safe'] and not plan['hinges_before'][leg]['safe']
                for leg in ('calf_l','calf_r'))
     _state['quick_bind_started'] = True
-    result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True))
+    result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True,
+                    free_knees='both' if twist else 'hinge'))
+    if twist:
+        assert set(result['bind']['free_knees'])=={'l','r'} and not result['bind']['knee_corrections']
     if (result['status']!='completed' or result.get('warning')
             or result['matched']!=45 or result['prototypes']!=45):
         raise AssertionError(result)
@@ -593,7 +620,8 @@ def quick_bind_check(reopened=False):
         for side in ('l','r'):
             key = 'calf_'+side
             pair = [dict(s,tracks={key:s['tracks'][key]}) for s in (before['joints']['global'],after['joints']['global'])]
-            metric = AnimationDiff._compare(*pair,position=.01,rotation=.02,scale=.0001,limit=1)
+            tol = .002 if _state.get('twist') else .02
+            metric = AnimationDiff._compare(*pair,position=.01,rotation=tol,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
         for key,pos,rot in [('forearm_r',.009,.022),('forearm_l',.009,.022),
@@ -694,7 +722,7 @@ def finish():
         Scene.close(tab, discard=True)
     if (test is not None and test not in _state['tabs'] and test in manager.scenes()
             and Path(test.get_path_name()).resolve() in _owned_paths()):
-        manager.remove_application_scene(test)
+        Scene.close(test,discard=True)
     blank = _state.get('blank')
     if (blank is not None and blank != test and blank in manager.scenes()
             and not blank.get_path_name() and not Scene.current(blank)['object_count']):

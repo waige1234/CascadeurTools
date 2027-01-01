@@ -63,9 +63,13 @@ CASES = {
     'unbaking': [('motion','bake unbake poll verify_bake')],
     'placement': [('motion','place_hand poll place_verify place_restored')],
     'history': [('motion','history_mark '+'history_open history_close '*6+'history_check')],
+    'bezier_gaps': [('motion','bake fidelity_base bezier_'+str(n)+' fidelity_save fidelity_open fidelity_verify')
+                    for n in (2,4,6)],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
                  for mode in ('preserve','editable','bezier_fk')],
     'rig': [('rig','rig')],
+    'quick_twist': [('motion','quick_bind_prepare quick_twist quick_bind_run quick_bind_check '
+                     'quick_bind_save fidelity_open quick_bind_reopened')],
     'quick_bind': [('motion','quick_bind_prepare quick_bind_run quick_bind_check '
                     'quick_bind_save fidelity_open quick_bind_reopened')],
 }
