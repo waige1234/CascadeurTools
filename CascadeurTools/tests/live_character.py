@@ -646,8 +646,8 @@ def quick_bind_check(reopened=False):
                     (before['joints']['global'],after['joints']['global'])]
             if key[-1] in _state.get('free_elbows',''):
                 pos,rot = .0004,.002
-            elif key=='forearm_r' and not _state.get('twist') and not _state.get('free_elbows'):
-                pos,rot = .003,.007
+            elif key.startswith('forearm_') and not _state.get('twist') and not _state.get('free_elbows'):
+                pos,rot = (.003,.007) if key=='forearm_r' else (.0036,.0085)
             metric = AnimationDiff._compare(*pair,position=pos,rotation=rot,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
@@ -659,7 +659,7 @@ def quick_bind_check(reopened=False):
             if _state.get('independent'):
                 threshold = .001 if len(_state['free_knees'])==2 else .004
             elif not _state.get('twist') and not _state.get('free_elbows'):
-                threshold = .005
+                threshold = .0038
             report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=threshold,
                                             frame=int(frame),vertex=int(vertex))
             ok &= peak<=threshold

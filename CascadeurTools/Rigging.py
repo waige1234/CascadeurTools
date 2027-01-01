@@ -327,7 +327,25 @@ def _tip_drivers(ds,tip):
         return None  # This template did not generate a complete tip triangle.
 
 
-def _refine_reach(baseline,chains,knee=False,*,fine=False,asymmetric=False):
+def _order_reach(prepared):
+    """Evaluate the smaller outward adjustment last when both arms extend together."""
+    paired = {}
+    result = list(prepared)
+    for i,item in enumerate(prepared):
+        f = item[2]
+        delta = item[5][1]
+        if delta<=0:
+            continue
+        if f in paired:
+            j = paired[f]
+            if result[j][5][1]<delta:
+                result[i],result[j] = result[j],result[i]
+        else:
+            paired[f] = i
+    return result
+
+
+def _refine_reach(baseline,chains,knee=False,*,fine=False,asymmetric=False,polish=False):
     """Translate only keyed, unlocked tip triangles. Keep the input clip as reference."""
     from . import Pose, IK, Sampling, AnimationDiff, Actions
     import numpy as np
@@ -363,6 +381,8 @@ def _refine_reach(baseline,chains,knee=False,*,fine=False,asymmetric=False):
             prepared.append((side,keys,f,pose,tri,reach,collapsed))
     if not prepared:
         return []
+    if polish:
+        prepared = _order_reach(prepared)
     IK._ready(ds)
     _core._check_relaxation()
     Actions._ik_unique_frames(ds.behaviour_viewer(),[])
@@ -756,7 +776,8 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
             baseline = context['baseline']['global']
             arms = {s:k for s,k in context['plan']['arms'].items() if s not in elbows}
             context['arm_corrections'] = _refine_reach(baseline,arms,fine=bool(sides),
-                                                       asymmetric=len(sides)==1)
+                                                       asymmetric=len(sides)==1,
+                                                       polish=not sides and not elbows)
             hinges = {s:k for s,k in context['plan']['calibrated_legs'].items() if s not in sides}
             context['knee_corrections'] = _refine_reach(baseline,hinges,True)
             result['bind'] = _verify_bind(context)

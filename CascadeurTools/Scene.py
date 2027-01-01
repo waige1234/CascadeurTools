@@ -47,8 +47,14 @@ def _tab(scene):
     return _core.view_scene(scene)
 
 
+def _tab_guard():
+    if _loading or _pending_imports:
+        raise _core.CascadeurError('Let Cascadeur idle after loading a scene or GLB. Use a separate run_script call')
+
+
 def new(activate=True):
     """Create a new scene tab, optionally making it active."""
+    _tab_guard()
     manager = _core.app().get_scene_manager()
     view = manager.create_application_scene()
     if activate:
@@ -58,6 +64,7 @@ def new(activate=True):
 
 def activate(scene):
     """Activate a scene by tab index or native view/domain scene."""
+    _tab_guard()
     view = _tab(scene)
     _core.app().get_scene_manager().set_current_scene(view)
     return current(view)
@@ -177,6 +184,8 @@ def memory_guard(*, limit_mib=6000, reserve_mib=1536, apply=False,
     if (type(apply)!=bool or type(compact)!=bool or type(menus)!=bool or type(limit_mib)!=int or type(reserve_mib)!=int
             or type(private_limit_mib)!=int or not 0<reserve_mib<min(limit_mib,private_limit_mib)):
         raise ValueError('Require boolean flags and integer budgets exceeding the positive reserve')
+    if apply or menus:
+        _tab_guard()
     if sys.platform!='win32':
         return dict(status='unsupported',applied=False,ready=None)
     _core.app()
@@ -238,14 +247,33 @@ def _before_load(*, private_limit_mib=12288):
     return report
 
 
-def open_file(path, *, private_limit_mib=12288):
-    """Load a .casc file through DataSourceManager, including auxiliary data."""
+def open_file(path, *, private_limit_mib=12288, reuse_open=False):
+    """Load a complete .casc file. Explicit reuse activates a unique open tab including unsaved edits."""
     global _loading
     path = Path(path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(str(path))
     if path.suffix.lower() != ".casc":
         raise ValueError("Use FBX.import_scene or FBX.import_glb for exchange files")
+    if type(reuse_open)!=bool:
+        raise ValueError("reuse_open must be boolean")
+    if reuse_open:
+        _memory_idle()
+        manager = _core.app().get_scene_manager()
+        matches = [tab for tab in manager.scenes() if tab.get_path_name()
+                   and Path(tab.get_path_name()).resolve()==path]
+        if len(matches)>1:
+            raise ValueError("Multiple open tabs match this file. Activate one explicitly")
+        if matches:
+            memory = memory_guard(private_limit_mib=private_limit_mib)
+            tab = matches[0]
+            if manager.current_scene()!=tab:
+                if memory['ready'] is False:
+                    raise _core.CascadeurError("Insufficient headroom to switch tabs")
+                activate(tab)
+            if manager.current_scene()!=tab or Path(tab.get_path_name()).resolve()!=path:
+                raise _core.CascadeurError("Unexpected tab after activation")
+            return dict(status='reused',path=str(path),current=current(),memory=memory)
     memory = _before_load(private_limit_mib=private_limit_mib)
     _loading = True
     try:
@@ -356,9 +384,8 @@ def close(scene=None, discard=False):
 
     discard=True explicitly removes the tab without the DataSourceManager prompt.
     """
+    _tab_guard()
     view = _tab(scene)
-    if _loading or any(ds == view.domain_scene() for _, ds in _pending_imports):
-        raise _core.CascadeurError('Let Cascadeur idle after loading a scene or GLB. Close in a separate run_script call')
     result = {"name": view.name(), "path": view.get_path_name()}
     app = _core.app()
     if discard:

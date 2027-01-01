@@ -20,6 +20,36 @@ class ObjectId:
 
 
 class SceneContracts(unittest.TestCase):
+    def test_nested_tab_changes_and_collection_stop_before_native_access(self):
+        for busy,pending in ((True,[]),(False,[(object(),object())])):
+            with patch.object(Scene,'_loading',busy),patch.object(Scene,'_pending_imports',pending), \
+                    patch.object(_core,'app') as app,patch.object(Scene,'_tab') as tab:
+                for operation in (Scene.new,lambda:Scene.activate(0),Scene.close,
+                                  lambda:Scene.memory_guard(apply=True)):
+                    with self.assertRaisesRegex(_core.CascadeurError,'idle'):
+                        operation()
+                app.assert_not_called()
+                tab.assert_not_called()
+
+    def test_reuse_requires_one_tab_and_never_discards_unsaved_edits(self):
+        with TemporaryDirectory() as folder, patch.object(Scene,'_memory_idle'), \
+                patch.object(Scene,'memory_guard',return_value=dict(ready=True)), \
+                patch.object(Scene,'current',return_value={'name':'motion'}),patch.object(_core,'app') as app:
+            path = Path(folder)/'motion.casc'
+            path.touch()
+            manager = app.return_value.get_scene_manager.return_value
+            tab = NS(get_path_name=lambda:str(path))
+            manager.scenes.return_value = [tab,tab]
+            with self.assertRaisesRegex(ValueError,'Multiple'):
+                Scene.open_file(path,reuse_open=True)
+            with self.assertRaisesRegex(ValueError,'boolean'):
+                Scene.open_file(path,reuse_open=1)
+            manager.scenes.return_value = [tab]
+            manager.current_scene.return_value = tab
+            self.assertEqual(Scene.open_file(path,reuse_open=True)['status'],'reused')
+            manager.set_current_scene.assert_not_called()
+            app.return_value.get_data_source_manager.assert_not_called()
+
     def test_file_load_waits_for_return_and_following_idle(self):
         callbacks = []
         fake = NS(scene_idle_manager=NS(execute_when_idle=callbacks.append))

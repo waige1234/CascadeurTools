@@ -384,7 +384,7 @@ def _fit_spans(frames, curves, limits, fixed, max_gap, extra=None):
     return _simplify(frames,curves,limits,keep,max_gap)
 
 
-def _fk_guard(fk,ids,frames,angle,inherited,position=math.inf):
+def _fk_guard(fk,ids,frames,angle,inherited,position=math.inf,*,margin=.85):
     """Compose each chain in parent order and bound downstream tip motion."""
     from .SkinRelay import _multiply
     order = []
@@ -401,7 +401,7 @@ def _fk_guard(fk,ids,frames,angle,inherited,position=math.inf):
         for i in range(a+1,b):
             chain = {}
             t = (i-a)/(b-a)
-            factor = .5 if frames[i] in inherited else .85
+            factor = .5 if frames[i] in inherited else margin
             for key in order:
                 v = fk[key]['values']
                 q = _blend('rotation',v['rotation'][a],v['rotation'][b],t)
@@ -636,7 +636,7 @@ def _smooth_fk(frames,curves,limits,linear,fixed,inherited,max_gap):
     return extra
 
 
-def _refine_mixed(frames,plans,coupled,curves,ends,carriers,limits,fixed):
+def _refine_mixed(frames,plans,coupled,curves,ends,carriers,limits,fixed,adaptive=False):
     """Use synchronized two-frame intervals only where the complete rig was sampled."""
     start = frames[0]
     linear = dict(limits,position=1.25,rotation=.9,scalar=1.65,scale=.8)
@@ -656,6 +656,14 @@ def _refine_mixed(frames,plans,coupled,curves,ends,carriers,limits,fixed):
                 starts[k].add(f-1)
     for k,branch in ends.items():
         fits = _cubic_test(frames,branch,limits,fixed)
+        if adaptive:
+            # A terminal control with no driven descendants may use its
+            # own smoothness test. Do not merge adjacent fitted intervals.
+            for i in range(2,len(frames)-2):
+                f = frames[i]
+                if not dropped[k].intersection((f-1,f,f+1)) and fits(i,.23,1,1.5):
+                    starts[k].add(f-1)
+                    dropped[k].add(f)
         for a,b in zip(rows[k]['keep'],rows[k]['keep'][1:]):
             if 1<b-a<=4 and all(fits(f-start,.09,1,.8) for f in range(a+1,b)):
                 starts[k].add(a)
@@ -675,7 +683,7 @@ def _refine_mixed(frames,plans,coupled,curves,ends,carriers,limits,fixed):
 
 
 def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_gap,
-                   hinges=(), bezier_fk=False, retained_controls=()):
+                   hinges=(), bezier_fk=False, retained_controls=(),adaptive=False):
     # FK branches with no Point controls (e.g. fingers) inherit their parents'
     # world motion. Fit the local keys without re-keying the motion of the wrist.
     points = set(before.get('points',{}).get('tracks',{}))
@@ -798,14 +806,15 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
     for layer,ids in local.items():
         curves = [(ch,values) for k in ids for ch,values in fk[k]['values'].items()]
         # Errors compound along a local rotation chain.
-        budget = dict(limits,rotation=limits['rotation']*.85,position=limits['position']*.25)
+        margin = .96 if adaptive else .85
+        budget = dict(limits,rotation=limits['rotation']*margin,position=limits['position']*.25)
         curves.extend(_scalar_curves(scalar_samples[layer],limits['scalar']))
         inherited = set(body['remove']) if coupled else set()
         parents = {fk[k]['parent'] for k in ids}
         for target in coupled:
             if not objects[target].isdisjoint(parents):
                 inherited.update(plans[str(target)]['remove'])
-        guard = _fk_guard(fk,ids,frames,limits['rotation'],inherited,limits['position'])
+        guard = _fk_guard(fk,ids,frames,limits['rotation'],inherited,limits['position'],margin=margin)
         plan = _fit_spans(frames,curves,budget,fixed,max_gap,guard)
         if bezier_fk:
             extra = _smooth_fk(frames,curves,limits,plan,fixed,inherited,max_gap)
@@ -813,6 +822,12 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                 cubic = set(extra)
                 starts = {f-1 for f in cubic if f-1 not in cubic}
                 plan['bezier_starts'] = sorted(starts)
+                if adaptive:
+                    # Removing an endpoint changes its neighbor's tangent. Track
+                    # spans whose linear fallback already exceeds the budget.
+                    plan['sensitive_starts'] = [a for a in sorted(starts)
+                        if not _span_fits(curves,limits,a-frames[0],
+                            next(f for f in frames if f>a and f not in cubic)-frames[0])]
                 plan['keep'] = [f for f in plan['keep'] if f not in cubic]
                 plan['remove'] = sorted(plan['remove']+extra)
                 # The host owns the Bezier tangents. No linear prediction
@@ -821,7 +836,7 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
         plans[str(layer)] = dict(plan,space='local')
     if (bezier_fk and local and coupled and hinges and not retained_controls
             and (max_gap is None or max_gap>=6) and points.union(joints)<=set().union(*objects.values())):
-        _refine_mixed(frames,plans,coupled,body_curves,ends,carriers,limits,fixed)
+        _refine_mixed(frames,plans,coupled,body_curves,ends,carriers,limits,fixed,adaptive)
     # Top-level keep lists frames retained on *all* layers. A frame under
     # remove loses at least one key. Consult layer_plans for exact intervals.
     changed = set().union(*(p['remove'] for p in plans.values()))
@@ -834,11 +849,57 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                 planned_sections=sum(len(p['remove']) for p in plans.values()))
 
 
-def _repair_spans(plans, failed):
+def _repair_spans(plans, failed, targets=None):
     """Restore complete affected spans. Include both sides of a failed knot."""
-    return [(key,a,b) for key,p in plans.items()
-            for a,b in zip(p['keep'],p['keep'][1:])
-            if b-a>1 and any(a<=f<=b for f in failed)]
+    spans = []
+    for key,p in plans.items():
+        covered = {f for f in failed if not targets or f not in targets or key in targets[f]}
+        intervals = [(a,b) for a,b in zip(p['keep'],p['keep'][1:]) if b-a>1]
+        affected = {(a,b) for a,b in intervals if any(a<=f<=b for f in covered)}
+        if affected and p.get('sensitive_starts'):
+            # Follow only continuous, high-curvature cubic intervals on
+            # the same FK layer. Leave smooth neighboring spans in place.
+            sensitive = set(p['sensitive_starts'])
+            adjacent = {}
+            for a,b in intervals:
+                if a in sensitive:
+                    adjacent.setdefault(a,[]).append((a,b))
+                    adjacent.setdefault(b,[]).append((a,b))
+            pending = [ab for ab in affected if ab[0] in sensitive]
+            while pending:
+                for knot in pending.pop():
+                    for pair in adjacent.get(knot,()):
+                        if pair not in affected:
+                            affected.add(pair)
+                            pending.append(pair)
+        spans.extend((key,a,b) for a,b in sorted(affected))
+    return spans
+
+
+def _repair_targets(report,plans,objects,scalar_frames):
+    """Local FK errors need not undo a concurrent edit on an unrelated track."""
+    owner = {obj:str(layer) for layer,members in objects.items() for obj in members}
+    targeted = {}
+    shared = set(scalar_frames)
+    for group,metric in report['observed'].items():
+        if metric['ok']:
+            continue
+        if group not in ('joints','points'):
+            raise ValueError('Cannot repair protected or static channels')
+        for channel in metric['metrics'].values():
+            if not channel['failed']:
+                continue
+            examples = channel['examples']
+            if channel['failed']!=len(examples):
+                # Truncated examples cannot establish exclusive ownership.
+                return {}
+            for item in examples:
+                key,f = owner.get(item['id']),item['frame']
+                if key in plans and plans[key]['space']=='local' and f in plans[key]['remove']:
+                    targeted.setdefault(f,set()).add(key)
+                else:
+                    shared.add(f)
+    return {f:keys for f,keys in targeted.items() if f not in shared}
 
 
 def _repair_backup(ds,ids,plans):
@@ -880,8 +941,9 @@ def _repair_plan(info,spans,original,keys):
         interior = set(range(a+1,b))
         row['remove'] = sorted(set(row['remove'])-interior)
         row['keep'] = sorted(set(row['keep'])|interior)
-        if a in row.get('bezier_starts',()):
-            row['bezier_starts'].remove(a)
+        for name in ('bezier_starts','sensitive_starts'):
+            if a in row.get(name,()):
+                row[name].remove(a)
         keys[key]['frames'] = sorted(set(keys[key]['frames'])|interior)
         for f in range(a,b):
             keys[key]['sections'][str(f)] = original[key]['sections'][str(f)]
@@ -963,7 +1025,7 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
             _simplify(frames,[],budget,fixed,max_gap)
         retained_controls = set().union(*(objects[i] for i in quiet))
         plan = _editable_plan(frames,before,active,scalar_samples,budget,fixed,max_gap,
-                              hinges,bezier_fk,retained_controls)
+                              hinges,bezier_fk,retained_controls,adaptive=bool(repair_passes))
         by_layer = plan['layer_plans']
         for key in retained:
             by_layer[key] = dict(space='global',keep=list(frames),remove=[],predicted={},retained=True)
@@ -1030,6 +1092,7 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
             if (attempt==repair_passes or report.get('ok') or not report.get('layout_matched')
                     or report.get('error')):
                 break
+            targets = _repair_targets(report,by_layer,objects,failed)
             for group,metric in report['observed'].items():
                 if metric['ok']:
                     continue
@@ -1037,7 +1100,7 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
                     raise ValueError('Cannot repair protected or static channels')
                 failed.update(metric['frames_over'])
                 failed.update(v['worst']['frame'] for v in metric['metrics'].values() if v['failed'])
-            spans = _repair_spans(by_layer,failed)
+            spans = _repair_spans(by_layer,failed,targets)
             if not spans or _keys()!=keys:
                 break
             info['repairs'].append(dict(frames=sorted(failed),spans=spans,

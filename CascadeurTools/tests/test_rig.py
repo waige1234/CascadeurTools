@@ -7,6 +7,16 @@ from CascadeurTools import Pose, Skeleton, Rigging, Controller, AutoPosing
 
 
 class BindPoseTests(unittest.TestCase):
+    def test_paired_reach_prioritizes_larger_outward_shift_only(self):
+        def limb(frame,shift):
+            return (None,None,frame,None,None,(None,shift,None))
+        left = [limb(1,.001),limb(2,-.001),limb(3,.002),limb(5,.001)]
+        right = [limb(1,.002),limb(2,.002),limb(3,.001),limb(6,.003)]
+        pairs = left+right
+        result = Rigging._order_reach(pairs)
+        self.assertEqual(result,[right[0],*left[1:],left[0],*right[1:]])
+        self.assertEqual(pairs,left+right)
+
     def test_collapsed_elbow_recovers_excess_span_only_on_rigid_clips(self):
         normal = np.array([[0.,0.,0.],[25,0,0],[50,0,0]])
         source = normal.copy()

@@ -63,8 +63,9 @@ CASES = {
     'unbaking': [('motion','bake unbake poll verify_bake')],
     'placement': [('motion','place_hand poll place_verify place_restored')],
     'history': [('motion','history_mark '+'history_open history_close '*6+'history_check')],
-    'memory_soak': [('motion','history_mark '+'soak_open history_close '*60+'soak_check')],
+    'memory_soak': [('motion','history_mark '+'soak_collect soak_open soak_leave history_close '*60+'soak_check')],
     'file_soak': [('motion','file_baseline history_mark '+'file_samples '*12+'file_check')],
+    'reuse_soak': [('motion','history_mark '+'reuse_samples '*12+'file_check')],
     'bezier_gaps': [('motion','bake fidelity_base bezier_'+str(n)+' fidelity_save fidelity_open fidelity_verify')
                     for n in (2,4,6)],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
@@ -84,7 +85,8 @@ CASES = {
                            'quick_bind_save fidelity_open quick_bind_reopened')],
     'quick_elbows': [('motion','quick_bind_prepare elbow_'+side+' quick_bind_check '
                       'quick_bind_save fidelity_open quick_bind_reopened') for side in ('left','right')],
-    'adaptive': [('motion','bake fidelity_base adaptive fidelity_save fidelity_open fidelity_verify')],
+    'adaptive': [('motion','bake fidelity_base '+name+' fidelity_save fidelity_open fidelity_verify')
+                 for name in ('adaptive','adaptive_one')],
 }
 
 
@@ -124,7 +126,7 @@ def _fixture(token,entry,kind,steps,clip,baseline,checkpoint):
                 if result['frames']!=4 or result['restored_frame']!=30:
                     raise RuntimeError('Video frame count or restored frame mismatch')
             result = _call(token,stage)
-            while stage in ('poll','menu_preview_ready') and result['status']=='pending':
+            while stage in ('poll','menu_preview_ready','soak_leave') and result.get('status')=='pending':
                 if time.monotonic()-start>150:
                     raise TimeoutError('Polling exceeded deadline')
                 time.sleep(.2)
@@ -230,7 +232,7 @@ def _coverage(report,folder):
 def run(cases=None, repeat=1, fail_fast=False):
     """Run selected cases serially. Abort on uncertain cleanup or transport failure."""
     # Experimental Qt menu reclamation must be requested by name.
-    cases = [k for k in CASES if k not in ('memory_soak','file_soak')] if cases is None else cases
+    cases = [k for k in CASES if k not in ('memory_soak','file_soak','reuse_soak')] if cases is None else cases
     if (not isinstance(cases,(list,tuple)) or not cases or any(k not in CASES for k in cases)
             or type(repeat)!=int or not 1<=repeat<=100 or type(fail_fast)!=bool):
         raise ValueError('Choose named cases, repeat 1..100, boolean fail_fast')

@@ -1,5 +1,7 @@
 # 使用 CascadeurTools
 
+同一已打开的完整人物页可显式用 `Scene.open_file(path, reuse_open=True)`，命中时返回 `reused`，保留未保存编辑。需读取磁盘新版时不要复用。新建、激活、关页、回收与文件载入应分次串行，先等加载保护解除，切回保留页，再关闭临时页。完整加载仍有私有内存增长，复用测试和完整载入测试分开评估。
+
 批量读取已保存的 .casc 动作优先用 `Sampling.capture_file`，它不含面板、选择组或未保存编辑。完整载入、关页和诊断须串行，不在空闲回调内连开文件。用专用空白宿主显式运行 `Regression file_soak`。可编辑混合贝塞尔超差时，在新副本上预览并显式选择 `repair_passes=1..4`，查看修复记录、净删键数及重开结果。禁止重放不确定的写入。
 
 侧扭动作在未绑定副本中比较 `use_bind_pose=True, free_knees="left"`、`"right"` 或 `"both"`。手臂在接近伸直时出现重开偏差，可在新副本中加 `free_elbows="both"`。独立旋转会改变编辑自由度，默认保留铰链。务必保存重开再检查全片。私有内存预算可传 `Scene.open_file(path, private_limit_mib=12288)`。仅在已核实的专用空闲宿主检查 `Scene.memory_guard(menus=True)`，实验性菜单回收须显式加 `apply=True`，等下一次空闲后再核对私有提交量。

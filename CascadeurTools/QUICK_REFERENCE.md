@@ -24,7 +24,7 @@
 - `Scene.mesh_points(reference, frame=None, offset=0, limit=0, scene=None)` — Evaluate skinned mesh positions, bounds and optional vertex page at one frame.
 - `Scene.new(activate=True)` — Create a new scene tab, optionally making it active.
 - `Scene.objects(type_name=None, name=None, selected=False, limit=100, offset=0, scene=None)` — List objects; name is a case-sensitive glob, type_name is an exact type.
-- `Scene.open_file(path, *, private_limit_mib=12288)` — Load a .casc file through DataSourceManager, including auxiliary data.
+- `Scene.open_file(path, *, private_limit_mib=12288, reuse_open=False)` — 加载完整场景。显式复用同路径的唯一已打开页时保留未保存的编辑。
 - `Scene.paste(scene=None)` — Paste Cascadeur's scene clipboard into this scene.
 - `Scene.redo()` — Dispatch Redo in the active scene.
 - `Scene.rename(reference, name, scene=None)` — Rename an object in one undoable edit.

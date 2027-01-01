@@ -115,6 +115,37 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_repair_follows_sensitive_neighbors_but_stops_at_smooth_span(self):
+        row = dict(keep=[4,6,8,11,13,16],sensitive_starts=[4,6,8,13])
+        self.assertEqual(C._repair_spans({'hand':row},{5}),
+                         [('hand',4,6),('hand',6,8),('hand',8,11)])
+        self.assertEqual(C._repair_spans({'hand':row},{12}),[('hand',11,13)])
+
+    def test_targeted_fk_repair_does_not_restore_the_other_hand(self):
+        plans = {key:dict(space='local',keep=[1,3],remove=[2]) for key in ('left','right')}
+        metric = dict(failed=1,examples=[dict(id='index',frame=2)])
+        report = dict(observed=dict(joints=dict(ok=False,metrics=dict(rotation=metric))))
+        members = {'left':{'index'},'right':{'thumb'}}
+        targets = C._repair_targets(report,plans,members,set())
+        self.assertEqual(C._repair_spans(plans,{2},targets),[('left',1,3)])
+        self.assertFalse(C._repair_targets(report,plans,members,{2}))
+        metric['failed'] = 5
+        self.assertFalse(C._repair_targets(report,plans,members,set()))
+        self.assertEqual(len(C._repair_spans(plans,{2},{})),2)
+
+    def test_terminal_cubic_candidates_keep_neighbor_and_fixed_keys(self):
+        frames = list(range(12,30))
+        limits = dict(position=1,rotation=1,scalar=1,scale=1)
+        branch = [('position',[[0.,0,0] for _ in frames])]
+        rough = [('position',[[float(f%2)*10,0,0] for f in frames])]
+        plans = {'tip':dict(keep=frames,remove=[]),'parent':dict(keep=frames,remove=[])}
+        C._refine_mixed(frames,plans,list(plans),rough,{'tip':branch},{},limits,{12,19,29},True)
+        self.assertFalse(plans['parent']['remove'])
+        row = plans['tip']
+        self.assertTrue(row['remove'])
+        self.assertIn(19,row['keep'])
+        self.assertTrue(all(f-1 in row['keep'] and f+1 in row['keep'] for f in row['remove']))
+
     def test_adaptive_bounds_and_preview_gate(self):
         with patch.object(C,'_reduce') as write:
             for value in (-1,True,1.0,5):

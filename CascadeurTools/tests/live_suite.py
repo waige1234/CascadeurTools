@@ -160,6 +160,16 @@ def _history_mark():
     return h.record('history_mark',Scene.memory_guard())
 
 
+def _soak_collect():
+    """Collect only on the stable retained tab. Allow deferred Qt deletes before reloading."""
+    _idle()
+    s = h._state
+    assert 'load_tab' not in s and len(Scene.list_scenes())==len(s['tabs'])+1
+    collection = Scene.memory_guard(menus=True,compact=True,apply=True)
+    assert collection['ready'] and collection['menus']
+    return h.record('soak_collection',collection)
+
+
 def _history_open(soak=False):
     from .. import Pose
     import shutil
@@ -176,9 +186,8 @@ def _history_open(soak=False):
         shutil.copy2(s['folder']/'fixture.casc',path)
     assert path.resolve().parent==s['folder'].resolve()
     if soak:
-        collection = Scene.memory_guard(menus=True,compact=True,apply=True)
-        assert collection['ready'] and collection['menus']
-        h.record('soak_collection',collection)
+        # Consume the deferred compaction flag before creating a new tab.
+        h.record('soak_pre_tab',Scene._before_load()['after'])
     Scene.new()
     tab = manager.current_scene()
     assert tab not in tabs and not tab.get_path_name() and not Scene.current()['object_count']
@@ -186,9 +195,25 @@ def _history_open(soak=False):
     report = Scene.open_file(path)
     assert manager.current_scene()==tab and Timeline.info()['frame_count']==124
     if soak:
+        # Preserve the historical measurement point for cross-run comparisons.
         s.setdefault('series',[]).append(report['memory']['after'])
         h.record('soak_loaded',Scene.memory_guard()['after'])
     return h.record('history_open',report['memory'])
+
+
+def _soak_leave():
+    s = h._state
+    if Scene._loading or Scene._pending_imports:
+        return dict(status='pending')
+    _idle()
+    tab = s['load_tab']
+    assert tab==_core.app().current_scene() and tab not in s['tabs'] and tab!=s['test']
+    assert h.Path(tab.get_path_name()).resolve()==(s['folder']/'repeat.casc').resolve()
+    assert Timeline.info()['frame_count']==124 and Scene.current()['object_count']==Scene.current(s['test'])['object_count']
+    Scene.activate(s['test'])
+    h.guard()
+    s['inactive_load'] = True
+    return dict(status='ready')
 
 
 def _history_close():
@@ -196,13 +221,18 @@ def _history_close():
     s = h._state
     Scene._memory_idle()
     tab = s['load_tab']
-    if (tab!=_core.app().current_scene() or tab in s['tabs'] or tab==s['test'] or
+    if s.get('inactive_load'):
+        h.guard()
+    elif tab!=_core.app().current_scene():
+        raise RuntimeError('Unexpected active tab')
+    if (tab not in _core.app().get_scene_manager().scenes() or tab in s['tabs'] or tab==s['test'] or
             h.Path(tab.get_path_name()).resolve()!=(s['folder']/'repeat.casc').resolve()):
         raise RuntimeError('Unexpected repeated-load tab')
     if Scene.close(tab,discard=True)['status']!='closed':
         raise RuntimeError('Repeated-load tab did not close')
     s.pop('load_tab')
-    Scene.activate(s['test'])
+    if not s.pop('inactive_load',False):
+        Scene.activate(s['test'])
     h.guard()
     assert Pose.check_position(**s['marker'])['matched']
     s['loads']+=1
@@ -221,6 +251,22 @@ def _soak_summary(series):
                              low=min(y),high=max(y),
                              slope=statistics.linear_regression(range(len(y)),y).slope)
     return result
+
+
+def _reuse_samples():
+    from .. import Pose
+    _idle()
+    s = h._state
+    tabs = Scene.list_scenes()
+    assert len(tabs)==2 and Pose.check_position(**s['marker'])['matched']
+    for _ in range(5):
+        result = Scene.open_file(s['folder']/'fixture.casc',reuse_open=True)
+        assert result['status']=='reused' and result['current']['object_count']>0
+        h.guard()
+        assert tabs==Scene.list_scenes() and Pose.check_position(**s['marker'])['matched']
+        s.setdefault('series',[]).append(result['memory']['after'])
+        s['loads']+=1
+    return s['loads']
 
 
 def _file_baseline():
@@ -267,6 +313,7 @@ def _history_check(soak=False,files=False):
     if soak or files:
         assert len(s['series'])==s['loads']
         h.record('soak_summary',_soak_summary(s['series']))
+        h.record('soak_tail',_soak_summary(s['series'][-30:]))
     if soak:
         h.record('soak_final',Scene.memory_guard(menus=True,compact=True,apply=True))
     # Lower the guard's trigger in this test only. Never change host preferences.
@@ -356,18 +403,19 @@ def _fidelity_base():
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
 
 
-def _adaptive():
+def _adaptive(passes=4):
     from .. import Unbaking, Keyframe
     s = h._state
     args = dict(layer_ids=s['ids'],first=0,last=123,mode='editable',bezier_fk=True,
-                position=.025,rotation=.05,scalar=.0006,repair_passes=4)
+                position=.025,rotation=.05,scalar=.0006,repair_passes=passes)
     plan = Unbaking.reduce(**args)
     assert not plan['applied'] and not plan['repairs']
     r = h.record('adaptive',Unbaking.reduce(**args,apply=True))
     assert r['ok'] and r['layout_matched'] and r['repairs']
     assert r['repairs'][0]['peaks']['joints']['rotation']>args['rotation']
     assert r['removed_sections']==plan['planned_sections']-sum(t['restored'] for t in r['repairs'])
-    assert r['removed_sections']>=118 and r['scalar_max']<=args['scalar']
+    assert r['removed_sections']>=125 and r['scalar_max']<=args['scalar']
+    assert len(r['repairs'])==1 and r['repairs'][0]['restored']==5
     s.update(plan=r,gap=None,reduced_layout=Keyframe.list_keys(details=True))
     return r['removed_sections']
 
@@ -481,9 +529,10 @@ def _stage(key):
         'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
         'history_mark':_history_mark,'history_open':_history_open,'history_close':_history_close,
         'history_check':_history_check,
-        'file_baseline':_file_baseline,'file_samples':_file_samples,
+        'file_baseline':_file_baseline,'file_samples':_file_samples,'reuse_samples':_reuse_samples,
         'file_check':lambda:_history_check(files=True),'adaptive':_adaptive,
-        'soak_open':lambda:_history_open(True),'soak_check':lambda:_history_check(True),
+        'adaptive_one':lambda:_adaptive(1),
+        'soak_collect':_soak_collect,'soak_open':lambda:_history_open(True),'soak_check':lambda:_history_check(True),
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
         'bezier_fk':lambda:_reduce('editable',True),
         **{'bezier_'+str(n):lambda n=n:_reduce('editable',True,n) for n in (2,4,6)},
@@ -555,6 +604,8 @@ def step(token,stage,kind=None,clip=None):
             raise RuntimeError('Unexpected tab after interrupted reopen')
         Scene.activate(h._state['original'])
         return True
+    if stage=='soak_leave':
+        return _soak_leave()
     if stage=='history_close':
         return _stage(stage)
     if stage in ('quick_twist','twist_left','twist_right','independent','elbow_left','elbow_right',

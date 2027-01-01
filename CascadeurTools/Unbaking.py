@@ -61,7 +61,8 @@ def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=N
            repair_passes=0):
     """Preserve baked samples or fit editable LINEAR spans with optional mixed Bezier spans.
 
-    Optional repair_passes restores failing intervals in additional edits (1..4).
+    Optional repair_passes uses more of the fit budget and restores failing intervals
+    in additional edits (1..4). Inspect repairs and the net removed_sections.
     Check the whole clip after each edit. Position uses scene units, rotation degrees.
     With bezier_fk a complete rig can also use Bezier on coupled controls.
     Preserve keeps LimbDirection tracks baked. Editable can keep many keys.
