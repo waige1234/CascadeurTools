@@ -99,7 +99,7 @@ def _process_memory(trim=False):
 
 def _memory_idle():
     from . import _host, IKConstraints, Workflow, AutoPhysics
-    if (_pending_imports or _host.dialog() or IKConstraints._busy() or
+    if (_loading or _pending_imports or _host.dialog() or IKConstraints._busy() or
             IKConstraints._active is not None or Workflow.active() or AutoPhysics.enabled()):
         raise _core.CascadeurError('Wait for idle with no pending import, operation, IK or physics preview')
 
@@ -227,6 +227,8 @@ def _closed_idle():
 
 def _before_load(*, private_limit_mib=12288):
     global _closed_since_load
+    if _loading or _pending_imports:
+        raise _core.CascadeurError('Wait for idle after loading before opening another file')
     # Let the host release closed scene objects before collecting their pages.
     report = memory_guard(apply=True,compact=_closed_since_load,private_limit_mib=private_limit_mib)
     if report['ready'] is False:
@@ -238,15 +240,20 @@ def _before_load(*, private_limit_mib=12288):
 
 def open_file(path, *, private_limit_mib=12288):
     """Load a .casc file through DataSourceManager, including auxiliary data."""
+    global _loading
     path = Path(path).expanduser().resolve()
     if not path.is_file():
         raise FileNotFoundError(str(path))
     if path.suffix.lower() != ".casc":
         raise ValueError("Use FBX.import_scene or FBX.import_glb for exchange files")
     memory = _before_load(private_limit_mib=private_limit_mib)
-    if _core.app().get_data_source_manager().load_scene(path.as_posix()) is False:
-        raise RuntimeError("Cascadeur failed to load scene: " + str(path))
-    _protect_import(_core.domain_scene())
+    _loading = True
+    try:
+        if _core.app().get_data_source_manager().load_scene(path.as_posix()) is False:
+            raise RuntimeError("Cascadeur failed to load scene: " + str(path))
+        _protect_import(_core.domain_scene(),settle=True)
+    finally:
+        _loading = False
     return {"status": "loaded", "path": str(path), "current": current(), "memory": memory}
 
 
@@ -326,14 +333,22 @@ def restore_workspace(check_only=False, preferences=False):
 
 
 _pending_imports = globals().get('_pending_imports', [])
+_loading = globals().get('_loading',False)
 
 
-def _protect_import(domain):
+def _protect_import(domain,*,settle=False):
     # The native importer may still have queued work after process_import returns.
     from events import scene_idle_manager
     entry = (object(), domain)
     _pending_imports.append(entry)
-    scene_idle_manager.execute_when_idle(lambda: _pending_imports.remove(entry))
+    def release():
+        _pending_imports.remove(entry)
+    if settle:
+        # The host can pump events inside load_scene. Do not count an
+        # idle callback on the return stack as a full post-load idle.
+        scene_idle_manager.execute_when_idle(lambda: scene_idle_manager.execute_when_idle(release))
+    else:
+        scene_idle_manager.execute_when_idle(release)
 
 
 def close(scene=None, discard=False):
@@ -342,7 +357,7 @@ def close(scene=None, discard=False):
     discard=True explicitly removes the tab without the DataSourceManager prompt.
     """
     view = _tab(scene)
-    if any(ds == view.domain_scene() for _, ds in _pending_imports):
+    if _loading or any(ds == view.domain_scene() for _, ds in _pending_imports):
         raise _core.CascadeurError('Let Cascadeur idle after loading a scene or GLB. Close in a separate run_script call')
     result = {"name": view.name(), "path": view.get_path_name()}
     app = _core.app()

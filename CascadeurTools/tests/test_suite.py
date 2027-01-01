@@ -12,7 +12,8 @@ class TestSuite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, patch.object(suite,'__file__',str(Path(root)/'test.py')), \
                 patch.object(suite,'_call',return_value=[]),patch.object(suite,'_coverage'), \
                 patch.object(suite,'_fixture',return_value=None):
-            self.assertNotIn('memory_soak',[case['case'] for case in suite.run()['results']])
+            self.assertTrue({'memory_soak','file_soak'}.isdisjoint(case['case'] for case in suite.run()['results']))
+        self.assertEqual(suite.CASES['file_soak'][0][1].split().count('file_samples'),12)
         self.assertEqual(suite.CASES['memory_soak'][0][1].split().count('soak_open'),60)
         with self.assertRaises(ValueError):
             _soak_summary([])

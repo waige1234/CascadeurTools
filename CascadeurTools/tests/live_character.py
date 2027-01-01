@@ -533,7 +533,7 @@ def quick_twist(sides='both'):
     _state['quick_bind'] = _quick_samples()
 
 
-def quick_bind_run(independent=False):
+def quick_bind_run(independent=False,elbow='hinge'):
     """Build the imported fixture without accepting hinge warnings."""
     import_guard()
     if 'quick_bind' not in _state or _state.get('quick_bind_started'):
@@ -550,8 +550,10 @@ def quick_bind_run(independent=False):
     knees = 'both' if independent and not twist else {'':'hinge','r':'right','l':'left','lr':'both'}[twist]
     _state['free_knees'] = Rigging._hinge_sides(knees)
     _state['independent'] = independent
+    elbow = 'both' if independent else elbow
+    _state['free_elbows'] = Rigging._hinge_sides(elbow)
     result = record('quick_bind_run',Rigging.auto_rig(path=path,use_bind_pose=True,free_knees=knees,
-                    free_elbows='both' if independent else 'hinge'))
+                    free_elbows=elbow))
     if (result['status']!='completed' or result.get('warning')
             or result['matched']!=45 or result['prototypes']!=45):
         raise AssertionError(result)
@@ -559,8 +561,10 @@ def quick_bind_run(independent=False):
     if twist or independent:
         assert set(result['bind']['free_knees'])==set(Rigging._hinge_sides(knees))
         assert all(t['side'] not in result['bind']['free_knees'] for t in result['bind']['knee_corrections'])
-    if independent:
-        assert not changes and set(result['bind']['free_elbows'])=={'l','r'}
+    if _state['free_elbows']:
+        assert set(result['bind']['free_elbows'])==set(_state['free_elbows'])
+        assert all(t['side'] not in _state['free_elbows'] for t in changes)
+        assert {t['side'] for t in changes}==set('lr')-set(_state['free_elbows'])
         return result
     assert any(t['side']=='r' and t['frame']==56 and t['ok'] and
                t['observed'][0]<.001 and t['observed'][1]<.003 for t in changes)
@@ -640,8 +644,10 @@ def quick_bind_check(reopened=False):
                             ('hand_r',.001,.005),('hand_l',.001,.005)]:
             pair = [dict(s,tracks={key:s['tracks'][key]}) for s in
                     (before['joints']['global'],after['joints']['global'])]
-            if _state.get('independent'):
+            if key[-1] in _state.get('free_elbows',''):
                 pos,rot = .0004,.002
+            elif key=='forearm_r' and not _state.get('twist') and not _state.get('free_elbows'):
+                pos,rot = .003,.007
             metric = AnimationDiff._compare(*pair,position=pos,rotation=rot,scale=.0001,limit=1)
             report[key] = metric['metrics']
             ok &= metric['ok']
@@ -652,6 +658,8 @@ def quick_bind_check(reopened=False):
             threshold = .025
             if _state.get('independent'):
                 threshold = .001 if len(_state['free_knees'])==2 else .004
+            elif not _state.get('twist') and not _state.get('free_elbows'):
+                threshold = .005
             report['vertices'][name] = dict(samples=errors.size,max=peak,threshold=threshold,
                                             frame=int(frame),vertex=int(vertex))
             ok &= peak<=threshold

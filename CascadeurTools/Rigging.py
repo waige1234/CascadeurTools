@@ -272,12 +272,18 @@ def _reach_offset(source, current, knee=False, rest_length=None):
     if knee:
         if norm(y-b)<.005 or (delta<0 and abs(delta)<length*1.e-7):
             return None
-    elif abs(height-actual)<.0045 or abs(height-actual)<.8*norm(y-b):
+    elif abs(height-actual)<.0038 or abs(height-actual)<.8*norm(y-b):
         return None
     elif delta<0 and abs(delta)<length*5.e-7:
         # Beyond full extension the elbow stops responding until the wrist
         # crosses the reach limit. Estimate the excess from other frames.
-        if (actual>length*1.e-5 or rest_length is None or not np.isfinite(rest_length)
+        if actual>length*1.e-5:
+            # Still bending. A tiny inward shift is meaningful when it
+            # crosses a representable wrist coordinate on a rigid chain.
+            if rest_length is None or not math.isfinite(rest_length) or abs(length-rest_length)>limit:
+                return None
+            return axis,float(delta),float(limit)
+        if (rest_length is None or not np.isfinite(rest_length)
                 or not 0 < length-rest_length < limit):
             return None
         delta -= length-rest_length
@@ -321,7 +327,7 @@ def _tip_drivers(ds,tip):
         return None  # This template did not generate a complete tip triangle.
 
 
-def _refine_reach(baseline,chains,knee=False,*,fine=False):
+def _refine_reach(baseline,chains,knee=False,*,fine=False,asymmetric=False):
     """Translate only keyed, unlocked tip triangles. Keep the input clip as reference."""
     from . import Pose, IK, Sampling, AnimationDiff, Actions
     import numpy as np
@@ -380,6 +386,14 @@ def _refine_reach(baseline,chains,knee=False,*,fine=False):
             steps = (0,1,-1,2,-2,3,-3,4,-4)
             step_size = limit * .04
             goal_error = .001 if knee else .002
+            if asymmetric and shift>0:
+                a,b,c = [np.asarray(baseline['tracks'][k]['values']['position'][f]) for k in keys]
+                # A nearly collinear reference can change branch after float32
+                # re-evaluation on load. Approach the reach boundary from the
+                # extended side, allowing one projected coordinate of slack.
+                if np.linalg.norm(np.cross(b-a,c-a))<limit*np.linalg.norm(c-a):
+                    quantum = float(np.abs(axis) @ np.abs(np.spacing(c.astype(np.float32))))
+                    steps = (max(1,min(4,math.ceil(quantum/step_size))),)+steps
             if collapsed:
                 steps = [0]+[n*i for i in range(1,13) for n in (-1,1)]
                 step_size = limit * .008
@@ -401,7 +415,7 @@ def _refine_reach(baseline,chains,knee=False,*,fine=False):
             rows.append(dict(side=side,frame=f,offset=chosen,before=before,trial=best))
         return rows
     rows = _core.edit('Refine extended knees' if knee else 'Refine extended elbows',correct,ds)
-    if fine:
+    if fine and not knee:
         # A nearly straight elbow may settle on a different solution when
         # committed. Re-evaluate the final pose, always using the same origin.
         for row,(_,keys,f,pose,tri,(axis,shift,limit),collapsed) in zip(rows,prepared):
@@ -741,7 +755,8 @@ def auto_rig(path=None, content=None, overrides=None, allow_hinge_warnings=False
         try:
             baseline = context['baseline']['global']
             arms = {s:k for s,k in context['plan']['arms'].items() if s not in elbows}
-            context['arm_corrections'] = _refine_reach(baseline,arms,fine=bool(sides))
+            context['arm_corrections'] = _refine_reach(baseline,arms,fine=bool(sides),
+                                                       asymmetric=len(sides)==1)
             hinges = {s:k for s,k in context['plan']['calibrated_legs'].items() if s not in sides}
             context['knee_corrections'] = _refine_reach(baseline,hinges,True)
             result['bind'] = _verify_bind(context)

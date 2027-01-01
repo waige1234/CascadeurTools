@@ -64,6 +64,7 @@ CASES = {
     'placement': [('motion','place_hand poll place_verify place_restored')],
     'history': [('motion','history_mark '+'history_open history_close '*6+'history_check')],
     'memory_soak': [('motion','history_mark '+'soak_open history_close '*60+'soak_check')],
+    'file_soak': [('motion','file_baseline history_mark '+'file_samples '*12+'file_check')],
     'bezier_gaps': [('motion','bake fidelity_base bezier_'+str(n)+' fidelity_save fidelity_open fidelity_verify')
                     for n in (2,4,6)],
     'fidelity': [('motion','bake fidelity_base '+mode+' fidelity_save fidelity_open fidelity_verify')
@@ -77,6 +78,13 @@ CASES = {
                            'quick_bind_save fidelity_open quick_bind_reopened')],
     'quick_bind': [('motion','quick_bind_prepare quick_bind_run quick_bind_check '
                     'quick_bind_save fidelity_open quick_bind_reopened')],
+    'quick_left_hinge': [('motion','quick_bind_prepare twist_left quick_bind_run quick_bind_check '
+                          'quick_bind_save fidelity_open quick_bind_reopened')],
+    'quick_right_hinge': [('motion','quick_bind_prepare twist_right quick_bind_run quick_bind_check '
+                           'quick_bind_save fidelity_open quick_bind_reopened')],
+    'quick_elbows': [('motion','quick_bind_prepare elbow_'+side+' quick_bind_check '
+                      'quick_bind_save fidelity_open quick_bind_reopened') for side in ('left','right')],
+    'adaptive': [('motion','bake fidelity_base adaptive fidelity_save fidelity_open fidelity_verify')],
 }
 
 
@@ -222,7 +230,7 @@ def _coverage(report,folder):
 def run(cases=None, repeat=1, fail_fast=False):
     """Run selected cases serially. Abort on uncertain cleanup or transport failure."""
     # Experimental Qt menu reclamation must be requested by name.
-    cases = [k for k in CASES if k!='memory_soak'] if cases is None else cases
+    cases = [k for k in CASES if k not in ('memory_soak','file_soak')] if cases is None else cases
     if (not isinstance(cases,(list,tuple)) or not cases or any(k not in CASES for k in cases)
             or type(repeat)!=int or not 1<=repeat<=100 or type(fail_fast)!=bool):
         raise ValueError('Choose named cases, repeat 1..100, boolean fail_fast')

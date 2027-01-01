@@ -85,6 +85,39 @@ def capture(references=None, first=None, last=None, *, frames=None, step=1,
             space='local', channels=('position', 'rotation'), scene=None):
     """Sample UUIDs or unique names, default all joints and data frames. Scale is always local."""
     ds = _core.domain_scene(scene)
+    return _capture(ds,references,first,last,frames,step,space,channels,_source)
+
+
+def capture_file(path, references=None, first=None, last=None, *, frames=None, step=1,
+                 space='local', channels=('position', 'rotation'), private_limit_mib=12288):
+    """Read stored .casc transforms in a fresh domain scene without creating a tab or UI tools."""
+    from pathlib import Path
+    from . import Scene
+    path = Path(path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(str(path))
+    if path.suffix.lower()!='.casc':
+        raise ValueError('Expected a .casc file')
+    Scene._memory_idle()
+    if Scene.memory_guard(private_limit_mib=private_limit_mib,apply=True)['ready'] is False:
+        raise _core.CascadeurError('Insufficient memory headroom for detached sampling')
+    def source(ds):
+        stat = path.stat()
+        return 'file:'+hashlib.sha256(repr((str(path),stat.st_size,stat.st_mtime_ns)).encode()).hexdigest()
+    initial = source(None)
+    api = _core.csc()
+    Scene._loading = True
+    try:
+        ds = api.domain.Scene()
+        api.app.ProjectLoader.load_from(path.as_posix(),ds)
+        if initial!=source(ds):
+            raise ValueError('File changed during load')
+        return _capture(ds,references,first,last,frames,step,space,channels,source)
+    finally:
+        Scene._loading = False
+
+
+def _capture(ds,references,first,last,frames,step,space,channels,identify):
     dv, bv, mv = ds.data_viewer(), ds.behaviour_viewer(), ds.model_viewer()
     size = dv.get_animation_size()
     frames = _frames(size, frames, first, last, step)
@@ -93,7 +126,7 @@ def capture(references=None, first=None, last=None, *, frames=None, step=1,
     if not set(channels) <= _WIDTH.keys():
         raise ValueError('Expected position, rotation or scale')
     objs = _objects(ds, references)
-    source = _source(ds)
+    source = identify(ds)
     tracks = {}
     getter = dv.get_data_value
     for obj in objs:
@@ -116,7 +149,7 @@ def capture(references=None, first=None, last=None, *, frames=None, step=1,
             if static != Pose._is_static(ds, data):
                 raise ValueError('Storage mode changed during scan')
             track['values'][ch] = samples
-    if size != dv.get_animation_size() or source != _source(ds):
+    if size != dv.get_animation_size() or source != identify(ds):
         raise ValueError('Scene changed during scan')
     return dict(format=_FORMAT, source=source, all_joints=references is None,
                 frame_count=size, frames=frames, space=space,

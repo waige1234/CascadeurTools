@@ -115,6 +115,39 @@ class Quality(unittest.TestCase):
 
 
 class Curves(unittest.TestCase):
+    def test_adaptive_bounds_and_preview_gate(self):
+        with patch.object(C,'_reduce') as write:
+            for value in (-1,True,1.0,5):
+                with self.assertRaisesRegex(ValueError,'repair_passes'):
+                    ct.Unbaking.reduce(['x'],0,8,mode='editable',bezier_fk=True,repair_passes=value)
+            with self.assertRaisesRegex(ValueError,'repair_passes'):
+                ct.Unbaking.reduce(['x'],0,8,mode='editable',repair_passes=1)
+            write.assert_not_called()
+
+    def test_adaptive_restores_both_sides_of_knot_and_original_sections(self):
+        plans = {'a':dict(keep=[5,7,10,12],remove=[6,8,9,11],bezier_starts=[5,7,10]),
+                 'b':dict(keep=[5,6,7,8,9,10,12],remove=[11])}
+        info = dict(layer_plans=plans,keep=[5,7,10,12],remove=[6,8,9,11])
+        keys = {'a':dict(frames=plans['a']['keep'],sections={})}
+        original = {'a':dict(sections={str(f):f for f in range(5,13)})}
+        spans = C._repair_spans(plans,{7})
+        self.assertEqual(spans,[('a',5,7),('a',7,10)])
+        C._repair_plan(info,spans,original,keys)
+        self.assertEqual(keys['a']['frames'],[5,6,7,8,9,10,12])
+        self.assertEqual(keys['a']['sections']['9'],9)
+        self.assertEqual(info['remove'],[11])
+        self.assertEqual(plans['a']['bezier_starts'],[10])
+        self.assertEqual(info['bezier_sections'],1)
+
+    def test_scalar_repair_uses_absolute_frames_and_rejects_discrete_edits(self):
+        ds = MagicMock()
+        ds.data_viewer.return_value.get_data_value.side_effect = [1.,2.1,3.,True]
+        report = dict(ok=True)
+        self.assertEqual(C._scalar_report(report,ds,{'a':[1.,2.,3.]},[8,9,10],.01),{9})
+        self.assertFalse(report['ok'])
+        with self.assertRaisesRegex(ValueError,'Discrete'):
+            C._scalar_report(report,ds,{'a':[False]},[8],.01)
+
     def test_mixed_intervals_keep_existing_spans_and_exact_boundaries(self):
         frames = list(range(12,31))
         limits = dict(position=.05,rotation=.1,scalar=.001,scale=.0001)

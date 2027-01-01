@@ -57,10 +57,12 @@ def configure(interpolation_difference=None, fingers_difference=None, ik_prefere
 
 
 def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None,
-           scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False):
+           scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False,
+           repair_passes=0):
     """Preserve baked samples or fit editable LINEAR spans with optional mixed Bezier spans.
 
-    Check the whole clip after one edit. Position uses scene units, rotation degrees.
+    Optional repair_passes restores failing intervals in additional edits (1..4).
+    Check the whole clip after each edit. Position uses scene units, rotation degrees.
     With bezier_fk a complete rig can also use Bezier on coupled controls.
     Preserve keeps LimbDirection tracks baked. Editable can keep many keys.
     Partial means inspect the copy before any other edit.
@@ -70,6 +72,8 @@ def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=N
         raise ValueError('Use preserve or editable')
     if type(bezier_fk) is not bool or bezier_fk and mode!='editable':
         raise ValueError('bezier_fk must be boolean and requires editable mode when enabled')
+    if type(repair_passes)!=int or not 0<=repair_passes<=4 or repair_passes and not bezier_fk:
+        raise ValueError('Use repair_passes=0..4, nonzero only with bezier_fk=True')
     if Jobs.active() or _host.dialog():
         raise RuntimeError('Finish the current job or resolve the dialog first')
     if position is None:
@@ -77,7 +81,7 @@ def reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=N
     if rotation is None:
         rotation = .001 if mode == 'preserve' else .1
     return curves._reduce(layer_ids, first, last, position, rotation, scale, protected,
-                          max_gap, scalar, apply, mode, bezier_fk=bezier_fk)
+                          max_gap, scalar, apply, mode, bezier_fk=bezier_fk,repair_passes=repair_passes)
 
 
 def run(mode="full"):

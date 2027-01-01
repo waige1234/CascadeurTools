@@ -54,6 +54,16 @@ class BindPoseTests(unittest.TestCase):
         self.assertIsNone(Rigging._reach_offset(arm,np.zeros_like(arm)))
         self.assertIsNone(Rigging._reach_offset(ref,ref*np.nan))
 
+    def test_small_inward_wrist_step_requires_a_rigid_length(self):
+        actual = np.array([[0.,0,0],[25,.05,0],[50,0,0]])
+        ref = actual.copy()
+        ref[1,1] += .004
+        for length in (None,49.,np.nan):
+            self.assertIsNone(Rigging._reach_offset(ref,actual,rest_length=length))
+        axis,shift,limit = Rigging._reach_offset(ref,actual,rest_length=50.0001)
+        self.assertTrue(-limit<shift<0)
+        np.testing.assert_allclose(axis,[1.,0,0])
+
     def test_reach_requires_unique_complete_rig_triangle(self):
         ds = Mock()
         bv = ds.behaviour_viewer.return_value

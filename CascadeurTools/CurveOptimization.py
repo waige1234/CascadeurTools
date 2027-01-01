@@ -834,8 +834,84 @@ def _editable_plan(frames, before, objects, scalar_samples, limits, fixed, max_g
                 planned_sections=sum(len(p['remove']) for p in plans.values()))
 
 
+def _repair_spans(plans, failed):
+    """Restore complete affected spans. Include both sides of a failed knot."""
+    return [(key,a,b) for key,p in plans.items()
+            for a,b in zip(p['keep'],p['keep'][1:])
+            if b-a>1 and any(a<=f<=b for f in failed)]
+
+
+def _repair_backup(ds,ids,plans):
+    backup = {}
+    dv = ds.data_viewer()
+    for layer in ids:
+        key = str(layer)
+        p = plans[key]
+        if not p['remove']:
+            continue
+        lv = ds.layers_viewer().layer(layer)
+        data = Keyframe._animated_data_ids(ds,[layer])
+        for a,b in zip(p['keep'],p['keep'][1:]):
+            if b-a<=1:
+                continue
+            sections = [(f,Keyframe._copy_section(lv.section(f))) for f in range(a,b)]
+            values = [(d,f,Keyframe._snapshot_value(dv.get_data_value(d,f)))
+                      for f in range(a+1,b) for d in data]
+            backup[key,a,b] = layer,sections,values
+    return backup
+
+
+def _restore_spans(ds,backup,spans):
+    def change(model,update,scene):
+        le,de = model.layers_editor(),model.data_editor()
+        for span in spans:
+            layer,sections,values = backup[span]
+            for f,section in sections:
+                le.set_section(section,f,layer)
+            for d,f,value in values:
+                de.set_data_value(d,f,value)
+    _core.edit('Restore out-of-budget intervals',change,ds,update=False)
+
+
+def _repair_plan(info,spans,original,keys):
+    plans = info['layer_plans']
+    for key,a,b in spans:
+        row = plans[key]
+        interior = set(range(a+1,b))
+        row['remove'] = sorted(set(row['remove'])-interior)
+        row['keep'] = sorted(set(row['keep'])|interior)
+        if a in row.get('bezier_starts',()):
+            row['bezier_starts'].remove(a)
+        keys[key]['frames'] = sorted(set(keys[key]['frames'])|interior)
+        for f in range(a,b):
+            keys[key]['sections'][str(f)] = original[key]['sections'][str(f)]
+    removed = set().union(*(p['remove'] for p in plans.values()))
+    info['keep'] = sorted((set(info['keep'])|set(info['remove']))-removed)
+    info['remove'] = sorted(removed)
+    info['bezier_sections'] = sum(len(p.get('bezier_starts',())) for p in plans.values())
+    info['interpolation'] = 'MIXED' if info['bezier_sections'] else 'LINEAR'
+
+
+def _scalar_report(report,ds,samples,frames,scalar):
+    peak,failed = 0.,set()
+    dv = ds.data_viewer()
+    for data,values in samples.items():
+        for f,old in zip(frames,values):
+            actual = dv.get_data_value(data,f)
+            if type(old)!=type(actual) or type(old)!=float and old!=actual:
+                raise ValueError('Discrete channel changed at frame '+str(f))
+            error = Q._number(abs(actual-old))
+            peak = max(peak,error)
+            if error>scalar:
+                failed.add(f)
+    report['scalar_max'] = peak
+    if failed:
+        report.update(ok=False,status='partial',scalar_frames=sorted(failed))
+    return failed
+
+
 def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_gap, scalar, apply,
-            mode=None, *, bezier_fk=False):
+            mode=None, *, bezier_fk=False,repair_passes=0):
     ds = _ready(first,last,layer_ids,apply)
     ids = _layers(ds,layer_ids,first,last)
     frames = list(range(first,last+1))
@@ -910,8 +986,14 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
         info['bezier_sections'] = count
         if count:
             info.update(interpolation='MIXED',prediction_scope='linear_only')
+    if repair_passes:
+        info.update(repair_passes=repair_passes,repairs=[])
     if not apply or not plan['remove']:
         return dict(info,status='preview' if plan['remove'] else 'unchanged',applied=False)
+    if repair_passes:
+        import copy
+        original = copy.deepcopy(keys)
+        backup = _repair_backup(ds,ids,by_layer)
     # Adjacent keys stay untouched. FIXED keeps the evaluated samples in the gap.
     api = _core.csc().layers.layer.Interpolation
     interpolation = api.FIXED if mode=='preserve' else api.LINEAR
@@ -938,21 +1020,36 @@ def _reduce(layer_ids, first, last, position, rotation, scale, protected, max_ga
             le.set_section(section,f,layer)
     report = _commit('Reduce baked keys',change,ds,before,keys,limits,first,last,protected,
                      update=False,guard_limits=guard_limits)
-    if report.get('layout_matched'):
-        info['removed_sections'] = sum(len(p['remove']) for p in by_layer.values())
-    if report.get('applied'):
+    for attempt in range(repair_passes+1):
+        if not report.get('applied'):
+            break
+        if report.get('layout_matched'):
+            info['removed_sections'] = sum(len(p['remove']) for p in by_layer.values())
         try:
-            peak = 0.
-            dv = ds.data_viewer()
-            for data, values in samples.items():
-                for f, old in zip(frames, values):
-                    actual = dv.get_data_value(data,f)
-                    if type(old)!=type(actual) or type(old)!=float and old!=actual:
-                        raise ValueError('Discrete channel changed at frame '+str(f))
-                    peak = max(peak,Q._number(abs(actual-old)))
-            report['scalar_max'] = peak
-            if peak>scalar:
-                report.update(ok=False,status='partial')
+            failed = _scalar_report(report,ds,samples,frames,scalar)
+            if (attempt==repair_passes or report.get('ok') or not report.get('layout_matched')
+                    or report.get('error')):
+                break
+            for group,metric in report['observed'].items():
+                if metric['ok']:
+                    continue
+                if group not in ('joints','points'):
+                    raise ValueError('Cannot repair protected or static channels')
+                failed.update(metric['frames_over'])
+                failed.update(v['worst']['frame'] for v in metric['metrics'].values() if v['failed'])
+            spans = _repair_spans(by_layer,failed)
+            if not spans or _keys()!=keys:
+                break
+            info['repairs'].append(dict(frames=sorted(failed),spans=spans,
+                restored=sum(b-a-1 for _,a,b in spans),scalar_max=report['scalar_max'],
+                peaks={k:{ch:v['max'] for ch,v in m['metrics'].items()}
+                       for k,m in report['observed'].items() if not m['ok']}))
+            report = dict(status='partial',applied=True,ok=False,layout_matched=False)
+            info['removed_sections'] = None
+            _restore_spans(ds,backup,spans)
+            _repair_plan(info,spans,original,keys)
+            report = _verify(before,keys,limits,first,last,fixed,guard_limits)
         except Exception as exc:
             report.update(ok=False,status='partial',error=str(exc))
+            break
     return dict(info,**report)

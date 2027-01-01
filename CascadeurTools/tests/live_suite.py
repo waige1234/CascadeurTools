@@ -223,14 +223,51 @@ def _soak_summary(series):
     return result
 
 
-def _history_check(soak=False):
+def _file_baseline():
+    from .. import Sampling
+    _idle()
+    s = h._state
+    s['gold'] = {space:Sampling.capture(space=space,channels=['position','rotation','scale'])
+                 for space in ('local','global')}
+    s['series'] = []
+    return len(s['gold']['global']['tracks'])
+
+
+def _file_samples():
+    from .. import AnimationDiff, Pose, Sampling
+    s = h._state
+    _idle()
+    tabs = Scene.list_scenes()
+    assert len(tabs)==2 and Pose.check_position(**s['marker'])['matched']
+    for _ in range(5):
+        before = Scene.memory_guard()['after']
+        space = ('global','local')[s['loads']%2]
+        ref = s['gold'][space]
+        sample = Sampling.capture_file(s['folder']/'fixture.casc',space=space,channels=ref['channels'])
+        assert sample['source'].startswith('file:') and len(sample['tracks'])==58
+        # Same known fixture, loaded without an application scene. Check
+        # every object, parent, binding and frame before comparing values.
+        report = AnimationDiff.compare(ref,dict(sample,source=ref['source']),
+                                       position=.001,rotation=.001,scale=.0001,limit=1)
+        assert report['ok'],report
+        del sample
+        s['series'].append(before)
+        s['loads']+=1
+        h.record('file_sample',dict(before=before,after=Scene.memory_guard()['after'],space=space,
+                                    peaks={k:v['max'] for k,v in report['metrics'].items()}))
+    assert tabs==Scene.list_scenes() and Pose.check_position(**s['marker'])['matched']
+    return s['loads']
+
+
+def _history_check(soak=False,files=False):
     from .. import Pose, Keyframe
     s = h._state
     Scene._memory_idle()
-    assert s['loads']==(60 if soak else 6) and Pose.check_position(**s['marker'])['matched']
-    if soak:
+    assert s['loads']==(60 if soak or files else 6) and Pose.check_position(**s['marker'])['matched']
+    if soak or files:
         assert len(s['series'])==s['loads']
         h.record('soak_summary',_soak_summary(s['series']))
+    if soak:
         h.record('soak_final',Scene.memory_guard(menus=True,compact=True,apply=True))
     # Lower the guard's trigger in this test only. Never change host preferences.
     report = Scene.memory_guard(limit_mib=2200,reserve_mib=1050,apply=True)
@@ -317,6 +354,22 @@ def _fidelity_base():
     h._state['vertices']=_skin_samples()
     h._state['scalars']=_fidelity_scalars()
     return {k:len(v['tracks']) for k,v in h._state['baseline'].items()}
+
+
+def _adaptive():
+    from .. import Unbaking, Keyframe
+    s = h._state
+    args = dict(layer_ids=s['ids'],first=0,last=123,mode='editable',bezier_fk=True,
+                position=.025,rotation=.05,scalar=.0006,repair_passes=4)
+    plan = Unbaking.reduce(**args)
+    assert not plan['applied'] and not plan['repairs']
+    r = h.record('adaptive',Unbaking.reduce(**args,apply=True))
+    assert r['ok'] and r['layout_matched'] and r['repairs']
+    assert r['repairs'][0]['peaks']['joints']['rotation']>args['rotation']
+    assert r['removed_sections']==plan['planned_sections']-sum(t['restored'] for t in r['repairs'])
+    assert r['removed_sections']>=118 and r['scalar_max']<=args['scalar']
+    s.update(plan=r,gap=None,reduced_layout=Keyframe.list_keys(details=True))
+    return r['removed_sections']
 
 
 def _reduce(mode,bezier_fk=False,max_gap=None):
@@ -428,6 +481,8 @@ def _stage(key):
         'place_hand':_place_hand,'place_verify':_place_verify,'place_restored':_place_restored,
         'history_mark':_history_mark,'history_open':_history_open,'history_close':_history_close,
         'history_check':_history_check,
+        'file_baseline':_file_baseline,'file_samples':_file_samples,
+        'file_check':lambda:_history_check(files=True),'adaptive':_adaptive,
         'soak_open':lambda:_history_open(True),'soak_check':lambda:_history_check(True),
         'fidelity_base':_fidelity_base,'preserve':lambda:_reduce('preserve'),'editable':lambda:_reduce('editable'),
         'bezier_fk':lambda:_reduce('editable',True),
@@ -446,7 +501,9 @@ def _stage(key):
         'stack_save':lambda:_workspace('stack_save'),'stack_change':lambda:_workspace('stack_change'),
         'stack_check':lambda:_workspace('stack_check'),
         'quick_bind_prepare':h.quick_bind_prepare,'quick_twist':h.quick_twist,'quick_bind_run':h.quick_bind_run,
-        'twist_right':lambda:h.quick_twist('right'),'independent':lambda:h.quick_bind_run(True),
+        'twist_left':lambda:h.quick_twist('left'),'twist_right':lambda:h.quick_twist('right'),
+        'independent':lambda:h.quick_bind_run(True),
+        'elbow_left':lambda:h.quick_bind_run(elbow='left'),'elbow_right':lambda:h.quick_bind_run(elbow='right'),
         'quick_bind_check':h.quick_bind_check,'quick_bind_save':h.quick_bind_save,
         'quick_bind_reopened':lambda:h.quick_bind_check(True),'rig':lambda:h.build()['matched']}
     operation=operations[key]
@@ -500,7 +557,8 @@ def step(token,stage,kind=None,clip=None):
         return True
     if stage=='history_close':
         return _stage(stage)
-    if stage in ('quick_twist','twist_right','independent','quick_bind_run','quick_bind_check','quick_bind_save'):
+    if stage in ('quick_twist','twist_left','twist_right','independent','elbow_left','elbow_right',
+                 'quick_bind_run','quick_bind_check','quick_bind_save'):
         h.import_guard()
     else:
         h.guard()

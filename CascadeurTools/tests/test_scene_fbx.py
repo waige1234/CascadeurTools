@@ -20,6 +20,43 @@ class ObjectId:
 
 
 class SceneContracts(unittest.TestCase):
+    def test_file_load_waits_for_return_and_following_idle(self):
+        callbacks = []
+        fake = NS(scene_idle_manager=NS(execute_when_idle=callbacks.append))
+        with patch.dict('sys.modules', {'events':fake}), patch.object(Scene,'_pending_imports',[]), \
+                patch.object(Scene,'_loading',True):
+            with self.assertRaisesRegex(_core.CascadeurError,'idle'):
+                Scene._before_load()
+            Scene._loading = False
+            Scene._protect_import(object(),settle=True)
+            callbacks.pop()()
+            with self.assertRaisesRegex(_core.CascadeurError,'idle'):
+                Scene._before_load()
+            callbacks.pop()()
+            self.assertFalse(Scene._pending_imports)
+
+    def test_sampling_file_never_uses_an_active_tab_or_leaves_loading_set(self):
+        from CascadeurTools import Sampling
+        with TemporaryDirectory() as folder, patch.object(Scene,'_memory_idle'), \
+                patch.object(Scene,'memory_guard',return_value=dict(ready=True)), \
+                patch.object(_core,'csc') as csc,patch.object(_core,'app') as app, \
+                patch.object(Sampling,'_capture') as capture:
+            path = Path(folder)/'motion.casc'
+            path.touch()
+            loader = csc.return_value.app.ProjectLoader.load_from
+            loader.side_effect = RuntimeError('bad input')
+            with self.assertRaisesRegex(RuntimeError,'bad input'):
+                Sampling.capture_file(path)
+            self.assertFalse(Scene._loading)
+            loader.side_effect = None
+            Sampling.capture_file(path,frames=[4,7])
+            ds = csc.return_value.domain.Scene.return_value
+            loader.assert_called_with(path.as_posix(),ds)
+            self.assertIs(capture.call_args.args[0],ds)
+            self.assertTrue(capture.call_args.args[-1](ds).startswith('file:'))
+            self.assertFalse(Scene._loading)
+            app.assert_not_called()
+
     def test_imported_tab_cannot_close_before_idle(self):
         callbacks = []
         events = NS(scene_idle_manager=NS(execute_when_idle=callbacks.append))

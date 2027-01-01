@@ -298,7 +298,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 
 ## 功能列表
 
-工具库围绕官方 `run_script` 组织了 **36 个可查询模块、465 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
+工具库围绕官方 `run_script` 组织了 **36 个可查询模块、466 个命名接口**。通用入口支持 `ct.call("模块.函数", **参数)`、`ct.batch(...)` 和 JSON 请求。点击模块可查看对应的函数签名和简短说明。
 
 | 模块 | 接口数 | 主要功能 | 常用入口 |
 |---|---:|---|---|
@@ -327,7 +327,7 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | [IKConstraints](CascadeurTools/QUICK_REFERENCE.md#ikconstraints) | 7 | 连续帧求解、常驻目标跟随、目标曲线、可选补键、暂停和导出定义 | `solve_range`、`start`、`status`、`stop` |
 | [Jobs](CascadeurTools/QUICK_REFERENCE.md#jobs) | 6 | 异步任务、结果条件、超时、取消、历史和进行中任务查询 | `submit`、`start`、`status`、`history` |
 | [Workflow](CascadeurTools/QUICK_REFERENCE.md#workflow) | 7 | 步骤预检、结果引用、条件执行、阈值验收、异步等待和模板 | `run`、`validate`、`advance`、`save` |
-| [Sampling](CascadeurTools/QUICK_REFERENCE.md#sampling) | 3 | 多关节批量采样、离散帧和局部复采 | `capture`、`select`、`resample` |
+| [Sampling](CascadeurTools/QUICK_REFERENCE.md#sampling) | 4 | 多关节采样、无界面文件采样和局部复采 | `capture_file`、`capture`、`select`、`resample` |
 | [AnimationDiff](CascadeurTools/QUICK_REFERENCE.md#animationdiff) | 2 | 位姿偏差、峰值、均方根、异常帧和对象定位 | `compare`、`check` |
 | [AnimationQuality](CascadeurTools/QUICK_REFERENCE.md#animationquality) | 5 | 运动、旋转、骨长、循环、支撑、滑移检查与评分对比 | `scan`、`analyze`、`support`、`compare` |
 | [CurveOptimization](CascadeurTools/QUICK_REFERENCE.md#curveoptimization) | 4 | 限幅降噪、四元数插值、多轨减键、保护帧和全片复核 | `smooth`、`simplify`、`denoise`、`reduce_keys` |
@@ -375,10 +375,13 @@ print(plan["status"], plan["planned"], plan["drivers"])
 | 重定向 | Backflip → UE5 Quinn，同样 46 帧 × 39 对骨骼 | 根位置最大差 0.08855，旋转 RMS 0.896°，肢段方向 RMS 0.958° |
 | 格式往返 | GLB 逐帧核对关节。FBX 的三种导入模式各核对第 32 帧的 58 个关节 | GLB 最大位置误差 0.000330，FBX 抽样最大误差 0.000156 |
 | [手部位置写回](CascadeurTools/README.md#人物精确控制) | 后空翻人物，左手主点沿世界 X 移动 0.5 | 单次写入偏差约 0.00600144，单事务内 6 次更新后约 0.00000143，独立读回两次达标 |
-| [带动画的 Quick Rig](CascadeurTools/Quality.md#带动画的-quick-rig) | 后空翻 GLB 副本，124 帧、45 个槽位、58 个关节、3 块蒙皮、2 个道具 | `use_bind_pose=True` 保存重开后，左前臂位置和旋转最大偏差为 0.00451、0.01028°，右前臂为 0.00587、0.01358°。蒙皮顶点最大位移约 0.00603 |
+| [带动画的 Quick Rig](CascadeurTools/Quality.md#带动画的-quick-rig) | 后空翻 GLB 副本，124 帧、45 个槽位、58 个关节、3 块蒙皮、2 个道具 | `use_bind_pose=True` 保存重开后，左前臂位置和旋转最大偏差为 0.00451、0.01028°，右前臂为 0.00263、0.00628°。蒙皮顶点最大位移约 0.00474 |
+| [保留原生铰链](CascadeurTools/Quality.md#保留原生铰链) | 标准人物保留四肢铰链，重新绑定并保存重开 | 右前臂世界位置峰值从 0.00587 降到 0.00263，蒙皮顶点峰值从 0.00603 降到 0.00474 |
 | [膝部独立旋转](CascadeurTools/Quality.md#膝部独立旋转) | 同一人物加入 16 帧左膝侧扭，另用副本启用 `free_knees="left"` | 重开后左大腿世界旋转峰值从默认铰链的 0.23237° 降至 0.00644°。改变膝部控制结构，默认关闭 |
-| [肘部独立旋转](CascadeurTools/Quality.md#肘部独立旋转) | 同一人物，`use_bind_pose=True` 并将 `free_elbows` 和 `free_knees` 都设为 `"both"` | 保存重开后，蒙皮顶点最大位移从标准铰链的 0.00603 降到 0.00044。会改变四肢编辑自由度 |
+| [肘部独立旋转](CascadeurTools/Quality.md#肘部独立旋转) | 同一人物，`use_bind_pose=True` 并将 `free_elbows` 和 `free_knees` 都设为 `"both"` | 保存重开后，蒙皮顶点最大位移从本版标准铰链的 0.00474 降到 0.00044。会改变四肢编辑自由度 |
 | [反烘焙与减键](CascadeurTools/Quality.md#人物反烘焙) | 后空翻副本，13 轨共 1,612 键，逐帧检查 47 个控制点和 58 个关节 | 保留采样模式保留 532 键。可编辑线性模式删 182 键，开启 `bezier_fk=True` 后删 215 键。两者关节最大旋转偏差分别约 0.08198°、0.06464° |
+| [自适应贝塞尔修复](CascadeurTools/Quality.md#自适应修复) | 位置 0.025、旋转 0.05°、标量 0.0006，开启 `repair_passes=4` | 回读后补回 5 键，净删 120 键。重开后旋转峰值从修复前的 0.11213° 降至 0.04240° |
+| [批量读取动作](CascadeurTools/Quality.md#批量读取磁盘动作) | `Sampling.capture_file` 在独立场景读取磁盘动作，两轮各 60 次 | 不切换标签。加载前私有提交量拟合增速分别为 +0.64、−1.02 MiB/次。未覆盖完整界面和编辑器数据 |
 | [连续加载与撤销](CascadeurTools/Quality.md#连续加载与撤销) | Windows 临时人物，保留手部编辑，连续加载和关闭 60 次，启用实验性菜单回收与堆整理 | 撤销、重做与键布局检查通过。加载前私有提交量仍以每次约 5.45 MiB 增长，未证明长期稳定 |
 
 ### 可见编辑器与 PIE 彩色同步

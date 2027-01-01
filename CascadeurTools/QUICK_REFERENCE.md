@@ -238,7 +238,7 @@
 - `Unbaking.configure(interpolation_difference=None, fingers_difference=None, ik_preference=None, clamp_preference=None)` — 写入并回读，后三项为应用偏好。
 
 - `Unbaking.settings(scene=None)` — 读取反烘焙误差、手指误差、IK 偏好和插值偏好。
-- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False)` — 保留固定采样或拟合可编辑区间，可选混合贝塞尔减键，写后核验整段。
+- `Unbaking.reduce(layer_ids, first, last, *, mode='preserve', position=None, rotation=None, scale=0.0001, scalar=0.001, protected=None, max_gap=None, apply=False, bezier_fk=False, repair_passes=0)` — 可选混合贝塞尔减键和 1–4 轮超差区间修复，每轮核验整段。
 
 ## Jobs
 
@@ -450,6 +450,7 @@
 ## Sampling
 
 - `Sampling.capture(references=None, first=None, last=None, *, frames=None, step=1, space='local', channels=('position', 'rotation'), scene=None)` — Sample UUIDs or unique names, default all joints and data frames. Scale is always local.
+- `Sampling.capture_file(path, references=None, first=None, last=None, *, frames=None, step=1, space='local', channels=('position', 'rotation'), private_limit_mib=12288)` — 从独立的非界面场景读取磁盘 .casc 的变换，不加载选择组或控制器面板。
 - `Sampling.resample(sample, references=None, frames=None, scene=None)` — Read only requested baseline objects and frames again. Never merge unverified values.
 - `Sampling.select(sample, references=None, frames=None)` — Extract an independent subset of an existing sample without reading the host.
 
